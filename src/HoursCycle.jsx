@@ -10,6 +10,78 @@ export function Badge({ status }) {
   return <span className={`badge ${kind}`}>{word}</span>;
 }
 
+// Real currencies only: the rates service also lists crypto coins.
+const ISO_CODES = new Set(Intl.supportedValuesOf?.("currency") ?? []);
+const COMMON = ["USD", "EUR", "GBP", "PHP", "CAD", "AUD", "INR", "MXN", "BRL", "ZAR", "NGN", "KES", "JPY"];
+const REFRESH_EVERY = 5 * 60 * 1000;
+
+/** Today's rate between two picked currencies, and this cycle's pay converted at it. */
+function ExchangeRate({ report, change, expectedCents, receivedCents }) {
+  const [from, setFrom] = useState(report.fx_from);
+  const [to, setTo] = useState(report.fx_to);
+  const [rate, setRate] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function load(fresh = false) {
+    setBusy(true);
+    try {
+      setRate(await invoke("exchange_rate", { from, to, fresh }));
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    }
+    setBusy(false);
+  }
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => load(), REFRESH_EVERY);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [from, to]);
+
+  function pick(nextFrom, nextTo) {
+    setFrom(nextFrom);
+    setTo(nextTo);
+    change("set_exchange_pair", { from: nextFrom, to: nextTo });
+  }
+
+  const known = rate?.codes.filter((c) => ISO_CODES.size === 0 || ISO_CODES.has(c)) ?? [];
+  const codes = [...new Set([...COMMON, ...known, from, to])].sort();
+  const options = codes.map((c) => <option key={c}>{c}</option>);
+  const fmt = (n, digits = 2) => n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const at = rate && new Date(rate.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const convert = (cents) => (rate?.usd_rate == null ? null : (cents / 100) * rate.usd_rate);
+
+  return (
+    <div className="fx" aria-label="Today's exchange rate">
+      <div className="fx-line">
+        <span className="muted">Today's rate</span>
+        <select aria-label="From currency" value={from} onChange={(e) => pick(e.target.value, to)}>{options}</select>
+        <button type="button" className="quiet" aria-label="Swap currencies" onClick={() => pick(to, from)}>⇄</button>
+        <select aria-label="To currency" value={to} onChange={(e) => pick(from, e.target.value)}>{options}</select>
+        {rate && rate.from === from && rate.to === to && (
+          <strong className="fx-rate">1 {from} = {fmt(rate.rate, rate.rate < 10 ? 4 : 2)} {to}</strong>
+        )}
+        <button type="button" className="quiet" disabled={busy} onClick={() => load(true)}>{busy ? "Checking…" : "Refresh"}</button>
+      </div>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {rate && !error && (
+        <div className="fx-line muted">
+          {receivedCents != null && convert(receivedCents) != null && (
+            <span>Received {usd(receivedCents)} ≈ <strong className="fx-amount">{fmt(convert(receivedCents))} {to}</strong></span>
+          )}
+          {convert(expectedCents) != null && (
+            <span>Expected {usd(expectedCents)} ≈ {fmt(convert(expectedCents))} {to}</span>
+          )}
+          <span>Market rate from Coinbase, checked at {at}.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FormError({ error }) {
   return error ? <div className="form-error" role="alert">{error}</div> : null;
 }
@@ -309,6 +381,7 @@ export default function HoursCycle({ hours: data, today, cycleId, onCycle }) {
               <h2 id="invoice-heading">Invoice comparison</h2>
               <div className="muted">Enter what was paid for each task type.</div>
             </div>
+            <ExchangeRate report={report} change={change} expectedCents={cycle.expected_cents} receivedCents={cycle.received_cents} />
             <div className="table-wrap">
               <table className="table">
                 <thead><tr><th>Task type</th><th className="num">Expected ($)</th><th className="num">Received ($)</th><th className="num">Difference ($)</th><th>Result</th></tr></thead>

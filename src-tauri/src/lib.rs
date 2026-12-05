@@ -1,6 +1,7 @@
 mod backup;
 mod calendar;
 mod db;
+mod exchange;
 mod google;
 mod google_commands;
 mod hours;
@@ -500,6 +501,7 @@ pub fn run() {
             keep_daily_backups(app.handle().clone());
             send_reminders(app.handle().clone());
             app.manage(updates::Pending::default());
+            app.manage(exchange::Rates::default());
             updates::keep_checking(app.handle().clone());
             app.manage(google::Google::new(&app.config().identifier));
             tray::create(app)?;
@@ -588,7 +590,9 @@ pub fn run() {
             hours_store::list_pay_issues,
             hours_store::add_pay_issue,
             hours_store::update_pay_issue,
-            hours_store::delete_pay_issue
+            hours_store::delete_pay_issue,
+            exchange::exchange_rate,
+            exchange::set_exchange_pair
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

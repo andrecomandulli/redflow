@@ -179,13 +179,21 @@ pub struct Page {
     report: Report,
     /// What local amounts are called, like "PHP". Empty means "local".
     local_name: String,
+    /// The two currencies picked for today's rate.
+    fx_from: String,
+    fx_to: String,
 }
 
 #[tauri::command]
 pub fn hours_report(app: AppHandle) -> std::result::Result<Page, String> {
     run(&app, |conn| {
         let report = report_on(conn, &today(conn)?)?;
-        Ok(Page { report, local_name: settings::get(conn, LOCAL_NAME_KEY)?.unwrap_or_default() })
+        let local_name = settings::get(conn, LOCAL_NAME_KEY)?.unwrap_or_default();
+        // Until a pair is picked: dollars to the local currency, if its name is a currency code.
+        let fallback = crate::exchange::check_code(&local_name).unwrap_or_else(|_| "EUR".into());
+        let fx_from = settings::get(conn, crate::exchange::FROM_KEY)?.unwrap_or_else(|| "USD".into());
+        let fx_to = settings::get(conn, crate::exchange::TO_KEY)?.unwrap_or(fallback);
+        Ok(Page { report, local_name, fx_from, fx_to })
     })
 }
 

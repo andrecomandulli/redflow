@@ -621,3 +621,9 @@ legend { padding: 0; font-weight: 600; }
 .week-card-body { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
 .week-card-figure strong { font-size: 26px; }
 .week-card progress { width: 200px; }
+.fx { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-radius: 12px; background: var(--raised); }
+.fx-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; }
+.fx select { min-height: 34px; padding: 0 8px; border: 1px solid var(--control); border-radius: 8px; background: var(--card); color: var(--text); }
+.fx .quiet { min-height: 34px; }
+.fx-rate { font-size: 15px; }
+.fx-amount { color: var(--text); }
