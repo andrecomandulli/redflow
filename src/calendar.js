@@ -51,6 +51,32 @@ export function timeLabel(event, day) {
   return `${clock(event.starts)} – ${clock(event.ends)}`;
 }
 
+/** The date after `day` for a repeating task, like `next_due` in db.rs. */
+function nextRepeat(repeat, day, monthDay) {
+  if (repeat === "daily") return addDays(day, 1);
+  if (repeat === "weekly") return addDays(day, 7);
+  const [year, month] = day.split("-").map(Number);
+  const last = new Date(year, month + 1, 0).getDate();
+  return toDay(new Date(year, month, Math.min(monthDay, last)));
+}
+
+/**
+ * Open tasks with a due date, plus the later dates of repeating tasks up to `until`.
+ * A later date is a copy of its task with `repeatOf` set to the task's real due date.
+ */
+export function withRepeats(tasks, until) {
+  return tasks.flatMap((task) => {
+    const dates = [task];
+    if (!task.repeat) return dates;
+    const monthDay = task.repeat_day ?? Number(task.due_date.slice(8));
+    for (let day = nextRepeat(task.repeat, task.due_date, monthDay); day <= until && dates.length < 400;
+      day = nextRepeat(task.repeat, day, monthDay)) {
+      dates.push({ ...task, due_date: day, repeatOf: task.due_date });
+    }
+    return dates;
+  });
+}
+
 // --- The values of the event form ---
 
 const toTime = (date) =>

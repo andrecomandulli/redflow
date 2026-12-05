@@ -84,9 +84,11 @@ export default function WeekView({ start, events, tasks, calendars, now, today, 
                 {strip.items.filter((item) => item.lane < shownLanes).map((item) => {
                   const place = { gridColumn: `${item.from + 1} / ${item.to + 1}`, gridRow: item.lane + 1 };
                   return item.task ? (
-                    <button key={item.key} className="week-task" style={place} title={item.task.title}
-                      aria-label={`Task: ${item.task.title}`} onClick={() => onOpenTask(item.task)}>
-                      <span aria-hidden="true">○ </span>{item.task.title}
+                    <button key={item.key} className={item.task.repeatOf ? "week-task repeat" : "week-task"} style={place}
+                      title={item.task.title}
+                      aria-label={`Task: ${item.task.title}${item.task.repeatOf ? `, repeats ${item.task.repeat}` : ""}`}
+                      onClick={() => onOpenTask(item.task)}>
+                      <span aria-hidden="true">{item.task.repeatOf ? "↻ " : "○ "}</span>{item.task.title}
                     </button>
                   ) : (
                     <button key={item.key} className="week-event" style={{ ...place, ...colors(item.event) }}

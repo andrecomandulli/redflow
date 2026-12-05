@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { addDays, clock, dayHeading, eventsOn } from "./calendar";
+import { addDays, clock, dayHeading, eventsOn, withRepeats } from "./calendar";
 import { toDay } from "./dates";
 import { AddEvent, EventRow } from "./events";
 import { eventKey, weekStart } from "./week";
@@ -87,7 +87,14 @@ function DayList({ calendar, events, tasks, today, search, renderTasks }) {
         <div key={d.day} className="group">
           <h2>{dayHeading(d.day, today)}</h2>
           {d.events.length > 0 && <EventList events={d.events} day={d.day} calendar={calendar} />}
-          {d.tasks.length > 0 && renderTasks(d.tasks)}
+          {d.tasks.some((t) => !t.repeatOf) && renderTasks(d.tasks.filter((t) => !t.repeatOf))}
+          {d.tasks.some((t) => t.repeatOf) && (
+            <ul>
+              {d.tasks.filter((t) => t.repeatOf).map((t) => (
+                <li key={t.id}><div className="row repeat-row"><span aria-hidden="true">↻</span>{t.title}<span className="details">Repeats {t.repeat}</span></div></li>
+              ))}
+            </ul>
+          )}
         </div>
       ))}
       {days.length === 0 && (
@@ -115,7 +122,7 @@ export default function CalendarPage({ calendar, tasks, now, today, search, erro
   const canAdd = calendar.signed_in && editable.length > 0;
   const matches = (...texts) => texts.some((text) => text.toLowerCase().includes(search));
   const events = calendar.events.filter((e) => matches(e.title, e.location));
-  const due = tasks.filter((t) => !t.done && t.due_date && matches(t.title));
+  const due = withRepeats(tasks.filter((t) => !t.done && t.due_date && matches(t.title)), addDays(today, MOST_DAYS));
   // Looked up each time, so the window shows the latest version and closes when the item is gone.
   const openEvent = popup?.event && calendar.events.find((e) => eventKey(e) === popup.event);
   // Ticking a repeating task moves it to another day, which also closes the window.
@@ -190,7 +197,7 @@ export default function CalendarPage({ calendar, tasks, now, today, search, erro
           onMove={(count) => setStart(addDays(start, count))}
           onToday={() => setStart(weekStart(today))}
           onOpenEvent={(event, day) => open({ event: eventKey(event), day })}
-          onOpenTask={(task) => open({ task: task.id, day: task.due_date })}
+          onOpenTask={(task) => open({ task: task.id, day: task.repeatOf ?? task.due_date })}
           onAdd={(date) => open({ add: date })}
         />
       ) : (

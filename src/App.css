@@ -344,6 +344,9 @@ dialog .row { flex-wrap: wrap; }
 
 .week-event { background: var(--accent); color: var(--on-accent); }
 .week-task { border: 1px solid var(--accent); background: var(--card); }
+.week-task.repeat { border-style: dashed; color: var(--muted); }
+.repeat-row { gap: 10px; min-height: 48px; padding: 8px 10px; color: var(--muted); }
+.repeat-row .details { margin: 0 0 0 auto; }
 .week-more { background: transparent; color: var(--muted); }
 .week-more:hover, .week-task:hover { background: var(--soft); }
 .week-column .week-event { position: absolute; display: flex; flex-direction: column; margin: 0; white-space: normal; }

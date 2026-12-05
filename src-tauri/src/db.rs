@@ -17,6 +17,8 @@ pub struct Task {
     pub completed_on: Option<String>,
     /// One of REPEATS, or nothing.
     pub repeat: Option<String>,
+    /// The day of the month a monthly task returns to.
+    pub repeat_day: Option<i64>,
 }
 
 pub const REPEATS: [&str; 3] = ["daily", "weekly", "monthly"];
@@ -171,7 +173,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
 pub fn list(conn: &Connection) -> Result<Vec<Task>> {
     let mut stmt = conn.prepare(
         "SELECT id, title, priority, due_date, completed_at IS NOT NULL,
-                date(completed_at, 'localtime'), project_id, repeat
+                date(completed_at, 'localtime'), project_id, repeat, repeat_day
          FROM tasks
          WHERE completed_at IS NULL
             OR date(completed_at, 'localtime') = date('now', 'localtime')
@@ -190,6 +192,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Task>> {
             completed_on: row.get(5)?,
             project_id: row.get(6)?,
             repeat: row.get(7)?,
+            repeat_day: row.get(8)?,
         })
     })?;
     rows.collect()

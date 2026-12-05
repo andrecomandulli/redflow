@@ -47,7 +47,7 @@ export function topStrip(events, tasks, days) {
   bars.sort((a, b) => a.from - b.from || b.to - a.to);
   const due = tasks
     .filter((task) => days.includes(task.due_date))
-    .map((task) => ({ key: `task ${task.id}`, task, from: days.indexOf(task.due_date), to: days.indexOf(task.due_date) + 1 }))
+    .map((task) => ({ key: `task ${task.id} ${task.due_date}`, task, from: days.indexOf(task.due_date), to: days.indexOf(task.due_date) + 1 }))
     .sort((a, b) => a.from - b.from);
   const items = [...bars, ...due];
   // Tasks come after the bars, so each lane has to be checked for overlap, not only its end.
