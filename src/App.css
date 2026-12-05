@@ -1,27 +1,29 @@
-/* Redflow is dark only: cool slate blacks with a cool crimson-rose.
-   Red fills are kept for main buttons, chart bars and live markers. Destructive steps use the
-   "danger" tint, border and a warning icon instead of a solid red. Warnings such as "overdue" are amber. */
+/* Redflow is dark only, in the colors of Red's reference: a near-black sidebar, a charcoal
+   workspace, lighter gray cards without borders, coral for main buttons, chart bars and the open
+   page, and yellow for today and highlights. Destructive steps use the "danger" tint, border and a
+   warning icon instead of a solid coral. Warnings such as "overdue" use the yellow. */
 :root {
   color-scheme: dark;
-  --bg: #121316;
-  --card: #1a1c20;
-  --raised: #23262d;
-  --field: #15171b;
-  --text: #f3f4f6;
-  --muted: #9ca3af;
-  --line: #272a30;
-  --control: #3a3e47;
-  --accent: #e11d48;
-  /* Rose text that is easy to read on the dark background. */
-  --accent-text: #fb7185;
+  --rail: #17181a;
+  --bg: #27282c;
+  --card: #303136;
+  --raised: #404146;
+  --field: #404146;
+  --text: #fafcfe;
+  --muted: #a3a4a9;
+  --line: #3b3c42;
+  --control: #56575d;
+  --accent: #ff4f4f;
+  /* Coral text that is easy to read on the gray cards. */
+  --accent-text: #ff7070;
   --on-accent: #ffffff;
+  --highlight: #f9c55b;
+  --on-highlight: #17181a;
   --soft: var(--raised);
-  --rail-top: #9f1239;
-  --rail-bottom: #be123c;
-  --warning: #f5b461;
-  --danger: #fca5a5;
-  --danger-border: #f87171;
-  --danger-bg: rgb(248 113 113 / 12%);
+  --warning: #f9c55b;
+  --danger: #ff9a9a;
+  --danger-border: #ff6b6b;
+  --danger-bg: rgb(255 79 79 / 14%);
 }
 
 * { box-sizing: border-box; }
@@ -58,11 +60,9 @@ h2 { font-size: 17px; }
   flex-direction: column;
   gap: 4px;
   padding: 20px 14px;
-  background: linear-gradient(180deg, var(--rail-top), var(--rail-bottom));
-  color: #ffffff;
+  background: var(--rail);
+  color: var(--text);
 }
-
-.sidebar :focus-visible { outline-color: #ffffff; }
 .app-name { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; font-size: 18px; font-weight: 700; }
 .logo { flex: none; }
 .icon { flex: none; }
@@ -80,14 +80,12 @@ h2 { font-size: 17px; }
   font-weight: 600;
 }
 
-/* "+ New task" sits on the red sidebar, so it is white. */
-.sidebar .primary { display: flex; justify-content: center; align-items: center; gap: 6px; margin-bottom: 14px;
-  border-color: #ffffff; background: #ffffff; color: var(--rail-top); }
+.sidebar .primary { display: flex; justify-content: center; align-items: center; gap: 6px; margin-bottom: 14px; border-radius: 12px; }
 
 .secondary { padding: 0 16px; background: var(--raised); border-color: var(--control); }
 .search-box { position: relative; width: min(300px, 100%); color: var(--muted); }
 .search-box .icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; }
-.search { width: 100%; padding: 0 14px 0 42px; border-color: var(--line); border-radius: 12px; background: var(--card); }
+.search { width: 100%; padding: 0 14px 0 42px; border-color: transparent; border-radius: 22px; background: var(--raised); }
 ::placeholder { color: var(--muted); opacity: 1; }
 
 .nav-item {
@@ -100,17 +98,18 @@ h2 { font-size: 17px; }
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: rgb(255 255 255 / 88%);
+  color: var(--muted);
   text-align: left;
 }
 
 .nav-item { justify-content: flex-start; gap: 12px; }
-.nav-item:hover { background: rgb(255 255 255 / 10%); color: #ffffff; }
-.nav-item[aria-current="page"] { background: rgb(255 255 255 / 20%); color: #ffffff; font-weight: 600; }
+.nav-item { border-radius: 12px; }
+.nav-item:hover { background: var(--bg); color: var(--text); }
+.nav-item[aria-current="page"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .nav-bottom { margin-top: auto; }
 .nav-bottom .nav-item { width: 100%; }
 .nav-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-heading { padding: 18px 12px 6px; font-size: 12px; color: rgb(255 255 255 / 80%); letter-spacing: 0.04em; text-transform: uppercase; }
+.nav-heading { padding: 18px 12px 6px; font-size: 12px; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
 
 main {
   flex: 1;
@@ -133,8 +132,8 @@ header { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
   gap: 12px;
   padding: 20px 22px;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  border: 1px solid transparent;
+  border-radius: 20px;
 }
 
 .heading { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -182,8 +181,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .summary > div {
   padding: 16px 20px;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  border: 1px solid transparent;
+  border-radius: 20px;
 }
 
 .summary dt { color: var(--muted); }
@@ -332,8 +331,8 @@ dialog .row { flex-wrap: wrap; }
 .week-side .quiet { width: 100%; min-height: 24px; padding: 0 4px; font-size: 12px; }
 .week-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; font-size: 12px; color: var(--muted); }
 .week-day span { display: grid; place-content: center; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; color: var(--text); }
-.week-day[aria-current] { color: var(--accent-text); font-weight: 600; }
-.week-day[aria-current] span { background: var(--accent); color: var(--on-accent); }
+.week-day[aria-current] { color: var(--highlight); font-weight: 600; }
+.week-day[aria-current] span { background: var(--highlight); color: var(--on-highlight); }
 .week-lanes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 24px; gap: 2px 0; }
 
 .week-body .week-side { align-items: stretch; }

@@ -43,13 +43,13 @@ export const WarningIcon = () => (
   <Icon size={16}><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></Icon>
 );
 
-/** The Redflow "R" on a white tile, for the sidebar. */
+/** The Redflow "R" on a coral tile, for the sidebar. */
 export const Logo = () => (
   <svg className="logo" width="30" height="30" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
     <defs><clipPath id="logo-tile"><rect width="100" height="100" rx="22" /></clipPath></defs>
     <g clipPath="url(#logo-tile)">
-      <rect width="100" height="100" fill="#ffffff" />
-      <path d="M32 82V24h18a16 16 0 0 1 0 32H38M48 56c16 2 30 22 58 30" fill="none" stroke="#be123c"
+      <rect width="100" height="100" fill="#ff4f4f" />
+      <path d="M32 82V24h18a16 16 0 0 1 0 32H38M48 56c16 2 30 22 58 30" fill="none" stroke="#ffffff"
         strokeWidth="13" strokeLinecap="round" strokeLinejoin="round" />
     </g>
   </svg>
