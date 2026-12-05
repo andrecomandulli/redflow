@@ -389,7 +389,7 @@ export default function App() {
     <div className="app">
       <nav className="sidebar" aria-label="Main">
         <div className="app-name"><Logo />Redflow</div>
-        <button className="primary" onClick={startNewTask}><PlusIcon />New task</button>
+        <button className="primary" onClick={startNewTask}><span className="plus-badge"><PlusIcon /></span>New task</button>
         {VIEWS.map((name) => navButton(name, name))}
         {projects.some((p) => !p.archived) && <div className="nav-heading">Active projects</div>}
         {projects.filter((p) => !p.archived || p.id === view).map((p) => navButton(p.id, p.name))}
