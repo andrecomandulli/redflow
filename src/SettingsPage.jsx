@@ -1,5 +1,6 @@
 import { useState } from "react";
 import BackupsCard from "./BackupsCard";
+import ExportCard from "./ExportCard";
 import RemindersCard from "./RemindersCard";
 import UpdatesCard from "./UpdatesCard";
 import { SyncState } from "./CalendarPage";
@@ -111,6 +112,7 @@ export default function SettingsPage({ calendar, update, onError }) {
       )}
     </section>
     <BackupsCard onError={onError} />
+    <ExportCard onError={onError} />
     <UpdatesCard update={update} />
     </>
   );

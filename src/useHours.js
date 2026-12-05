@@ -7,11 +7,14 @@ export function useHours(onError) {
   const [report, setReport] = useState(null);
   const [rateChanges, setRateChanges] = useState([]);
   const [issues, setIssues] = useState([]);
+  // The shift timer: { timer, last_task_type }.
+  const [timer, setTimer] = useState(null);
 
   const refresh = useCallback(async () => {
-    const [next, changes, found] = await Promise.all([
-      invoke("hours_report"), invoke("list_rate_changes"), invoke("list_pay_issues"),
+    const [next, changes, found, shift] = await Promise.all([
+      invoke("hours_report"), invoke("list_rate_changes"), invoke("list_pay_issues"), invoke("timer_status"),
     ]);
+    setTimer(shift);
     setReport(next);
     setRateChanges(changes);
     setIssues(found);
@@ -20,8 +23,8 @@ export function useHours(onError) {
   useEffect(() => {
     refresh().catch((e) => onError(`Could not load your hours. ${e}`));
     // Hours logged from quick add.
-    const stop = listen("hours-changed", () => refresh().catch(() => {}));
-    return () => { stop.then((unlisten) => unlisten()); };
+    const stops = ["hours-changed", "timer-changed"].map((name) => listen(name, () => refresh().catch(() => {})));
+    return () => stops.forEach((stop) => stop.then((unlisten) => unlisten()));
   }, [refresh, onError]);
 
   /** Runs a command and reloads. Returns { value } when it worked, or { error } to show by the form. */
@@ -35,5 +38,5 @@ export function useHours(onError) {
     }
   }, [refresh]);
 
-  return { report, rateChanges, issues, refresh, change };
+  return { report, rateChanges, issues, timer, refresh, change };
 }

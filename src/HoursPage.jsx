@@ -1,6 +1,7 @@
 import { useState } from "react";
 import HoursCycle, { Badge } from "./HoursCycle";
 import HoursLogs from "./HoursLogs";
+import ShiftTimer from "./ShiftTimer";
 import { diffClass, hours, local, localName, shortDay, signedUsd, usd } from "./hoursFormat";
 
 export const HOURS_TABS = ["Overview", "Cycle", "Week", "Stats", "Logs"];
@@ -179,7 +180,47 @@ function WeekTracker({ report, change }) {
   );
 }
 
-function Stats({ report }) {
+const CHART_CYCLES = 12;
+
+/** Short label under a bar: "9 Jul". */
+const barLabel = (cycle) => shortDay(cycle.start);
+
+/** Hours in each of the last cycles that have started, with the average of logged cycles as a line. */
+function HoursChart({ report, today }) {
+  const cycles = report.cycles.filter((c) => c.start <= today).slice(-CHART_CYCLES);
+  const avg = report.stats.avg_hours;
+  const top = Math.max(avg, ...cycles.map((c) => c.hours), 1) * 1.1;
+  const pct = (h) => `${(h / top) * 100}%`;
+  return (
+    <section className="card wide" aria-labelledby="chart-heading">
+      <div className="card-head">
+        <h2 id="chart-heading">Hours per cycle</h2>
+        <div className="muted">Last {cycles.length} {cycles.length === 1 ? "cycle" : "cycles"} · dashed line is the average ({hours(avg)} h)</div>
+      </div>
+      <div className="hours-chart" role="img" aria-label={`Hours per cycle, last ${cycles.length} cycles. Average ${hours(avg)} hours. Details in the table below the chart.`}>
+        <div className="hours-chart-avg" style={{ bottom: `calc(var(--below) + ${avg / top} * var(--plot))` }} aria-hidden="true"><span>Avg {hours(avg)}</span></div>
+        {cycles.map((c) => (
+          <div key={c.id} className={`hours-chart-col${c.current ? " current" : ""}`} tabIndex={0}
+            aria-label={`${c.name}: ${hours(c.hours)} hours, ${usd(c.expected_cents)} expected`}>
+            <div className="hours-chart-plot">
+              <div className="hours-chart-tip" role="tooltip">{c.name}<br />{hours(c.hours)} h · {usd(c.expected_cents)}</div>
+              {c.hours > 0 && <span className="hours-chart-value">{Math.round(c.hours * 10) / 10}</span>}
+              <div className="hours-chart-bar" style={{ height: pct(c.hours) }} />
+            </div>
+            <span className="hours-chart-label">{barLabel(c)}</span>
+          </div>
+        ))}
+      </div>
+      <table className="visually-hidden">
+        <caption>Hours per cycle</caption>
+        <thead><tr><th>Cycle</th><th>Hours</th><th>Expected</th></tr></thead>
+        <tbody>{cycles.map((c) => <tr key={c.id}><td>{c.name}</td><td>{hours(c.hours)}</td><td>{usd(c.expected_cents)}</td></tr>)}</tbody>
+      </table>
+    </section>
+  );
+}
+
+function Stats({ report, today }) {
   const s = report.stats;
   const name = localName(report);
   if (s.cycles_logged === 0) {
@@ -188,6 +229,7 @@ function Stats({ report }) {
   const trend = s.latest_vs_avg;
   return (
     <>
+      <HoursChart report={report} today={today} />
       <section className="card wide" aria-labelledby="per-cycle-heading">
         <h2 id="per-cycle-heading">Per cycle</h2>
         <Kpis label="Per cycle averages" items={[
@@ -229,6 +271,7 @@ export default function HoursPage({ hours: data, today, tab, cycleId, onTab, onO
 
   return (
     <>
+      <ShiftTimer hours={data} />
       <div className="modes hours-tabs" role="group" aria-label="Hours section">
         {HOURS_TABS.map((name) => (
           <button key={name} className="quiet" aria-pressed={tab === name} onClick={() => onTab(name)}>{name}</button>
@@ -237,7 +280,7 @@ export default function HoursPage({ hours: data, today, tab, cycleId, onTab, onO
       {tab === "Overview" && <Overview report={report} today={today} onOpenCycle={onOpenCycle} />}
       {tab === "Cycle" && <HoursCycle hours={data} today={today} cycleId={cycleId} onCycle={onOpenCycle} />}
       {tab === "Week" && <WeekTracker key={report.target_hours} report={report} change={data.change} />}
-      {tab === "Stats" && <Stats report={report} />}
+      {tab === "Stats" && <Stats report={report} today={today} />}
       {tab === "Logs" && <HoursLogs hours={data} />}
     </>
   );

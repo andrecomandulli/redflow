@@ -25,8 +25,10 @@ pub fn hide_on_close(window: &Window, event: &WindowEvent) {
 pub fn create(app: &App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Redflow", true, None::<&str>)?;
     let quick = MenuItem::with_id(app, "quick-add", "Quick add a task", true, None::<&str>)?;
+    let shift = MenuItem::with_id(app, "shift", "Start shift", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quick, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &quick, &shift, &quit])?;
+    app.manage(crate::shift_timer::TrayItem(shift));
 
     let mut tray = TrayIconBuilder::new()
         .tooltip("Redflow")
@@ -35,6 +37,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_window(app),
             "quick-add" => crate::quick_add::show(app),
+            "shift" => crate::shift_timer::toggle_from_tray(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -52,5 +55,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
+    // A shift still running from before shows "Stop shift".
+    crate::shift_timer::changed(app.handle(), false);
     Ok(())
 }

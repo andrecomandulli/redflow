@@ -1,7 +1,9 @@
 mod backup;
 mod calendar;
 mod db;
+mod drive;
 mod exchange;
+mod export;
 mod google;
 mod google_commands;
 mod hours;
@@ -10,6 +12,7 @@ mod notes;
 mod quick_add;
 mod reminders;
 mod settings;
+mod shift_timer;
 mod sticky;
 mod tray;
 mod updates;
@@ -321,6 +324,15 @@ async fn choose_extra_backup_folder(app: AppHandle) -> Result<Option<ExtraCopies
     Ok(Some(copy_to_extra_folder(&app)))
 }
 
+/// Makes the Google Drive folder the second backup folder.
+#[tauri::command]
+fn use_google_drive_for_backups(app: AppHandle) -> Result<ExtraCopies, String> {
+    let folder = drive::folder().ok_or("Google Drive for desktop isn't running, or its folder can't be found.")?;
+    let folder = folder.to_string_lossy().into_owned();
+    with_db(&app, |conn| settings::set(conn, backup::EXTRA_FOLDER_KEY, Some(&folder)))?;
+    Ok(copy_to_extra_folder(&app))
+}
+
 /// Stops copying to the second folder. The copies already there stay.
 #[tauri::command]
 fn stop_extra_backup_folder(app: AppHandle) -> Result<(), String> {
@@ -592,7 +604,16 @@ pub fn run() {
             hours_store::update_pay_issue,
             hours_store::delete_pay_issue,
             exchange::exchange_rate,
-            exchange::set_exchange_pair
+            exchange::set_exchange_pair,
+            shift_timer::timer_status,
+            shift_timer::start_timer,
+            shift_timer::stop_timer,
+            shift_timer::resume_timer,
+            shift_timer::clear_timer,
+            drive::find_google_drive,
+            use_google_drive_for_backups,
+            export::export_everything,
+            export::open_export_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

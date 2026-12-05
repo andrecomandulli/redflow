@@ -570,6 +570,7 @@ legend { padding: 0; font-weight: 600; }
 .hours-tabs { flex-wrap: wrap; }
 .hours-kpis { max-width: none; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 .card .hours-kpis > div { background: var(--raised); }
+.hours-kpis dd:not(.summary-note) { font-size: 22px; white-space: nowrap; }
 .gain { color: var(--good); }
 .loss { color: var(--danger); }
 .table-wrap { overflow-x: auto; }
@@ -601,8 +602,8 @@ legend { padding: 0; font-weight: 600; }
 .field small { min-height: 1.2em; font-size: 12px; }
 .field.narrow { flex: 0 0 150px; }
 .field.grow { flex: 1 1 200px; min-width: 0; }
-.entry-form { align-items: flex-end; padding: 4px 0; }
-.entry-form .field small { position: absolute; }
+.entry-form { align-items: flex-end; padding: 4px 0 18px; }
+.entry-form .field small { position: absolute; top: 100%; left: 0; margin-top: 3px; white-space: nowrap; }
 .entry-form .field { position: relative; }
 .entry-actions { display: flex; gap: 6px; padding-bottom: 0; }
 .hours-rates { align-items: flex-start; gap: 12px 18px; }
@@ -627,3 +628,44 @@ legend { padding: 0; font-weight: 600; }
 .fx .quiet { min-height: 34px; }
 .fx-rate { font-size: 15px; }
 .fx-amount { color: var(--text); }
+.shift { gap: 10px; }
+.shift-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.shift-line select { min-height: 40px; padding: 0 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--field); color: var(--text); }
+.shift-start { padding: 0 18px; min-height: 40px; }
+.shift-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--control); }
+.shift-dot.on { background: var(--good); box-shadow: 0 0 0 4px rgb(111 207 151 / 20%); }
+.shift.running { border-color: rgb(111 207 151 / 35%); }
+.shift-clock { font-size: 22px; font-variant-numeric: tabular-nums; }
+
+/* Printing a cycle: only its summary, black on white. */
+.print-area { display: none; }
+@media print {
+  @page { margin: 16mm; }
+  html, body { background: #fff !important; }
+  #root { display: none; }
+  .print-area { display: block; color: #111; font-size: 11pt; }
+  .print-area h1 { font-size: 18pt; margin: 0 0 6px; }
+  .print-area h2 { font-size: 13pt; margin: 18px 0 6px; }
+  .print-area p { margin: 2px 0; }
+  .print-area table { width: 100%; border-collapse: collapse; }
+  .print-area th, .print-area td { padding: 4px 6px; border-bottom: 1px solid #ccc; text-align: left; }
+  .print-area tfoot th, .print-area tfoot td { font-weight: 700; border-top: 2px solid #333; }
+  .print-area tr { break-inside: avoid; }
+  .print-foot { margin-top: 18px !important; color: #555; font-size: 9pt; }
+}
+
+/* Hours per cycle chart. */
+.hours-chart { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding-top: 28px; --plot: 200px; --below: 22px; }
+.hours-chart-col { display: flex; flex-direction: column; align-items: center; gap: 6px; outline: none; border-radius: 6px; }
+.hours-chart-col:focus-visible { box-shadow: 0 0 0 2px var(--accent-text); }
+.hours-chart-plot { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; height: var(--plot); border-bottom: 1px solid var(--line); }
+.hours-chart-bar { width: min(28px, 60%); border-radius: 4px 4px 0 0; background: #d95a5a; }
+.hours-chart-col:hover .hours-chart-bar, .hours-chart-col:focus .hours-chart-bar { filter: brightness(1.15); }
+.hours-chart-value { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.hours-chart-label { font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.hours-chart-col.current .hours-chart-label { color: var(--text); font-weight: 600; }
+.hours-chart-tip { display: none; position: absolute; bottom: calc(100% + 4px); z-index: 2; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); box-shadow: 0 2px 8px rgb(0 0 0 / 30%); font-size: 12px; white-space: nowrap; }
+.hours-chart-col:hover .hours-chart-tip, .hours-chart-col:focus .hours-chart-tip { display: block; }
+/* The average line is placed from the bottom: the label row (--below), then its share of the plot. */
+.hours-chart-avg { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--muted); pointer-events: none; z-index: 1; }
+.hours-chart-avg span { position: absolute; right: 0; bottom: 2px; font-size: 11px; color: var(--muted); background: var(--card); padding: 0 4px; }

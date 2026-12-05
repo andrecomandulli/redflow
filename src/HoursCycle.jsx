@@ -2,6 +2,15 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { diffClass, hm, hours, local, minutesOf, shortDay, signedUsd, usd, weekdayOf } from "./hoursFormat";
 import { ConfirmDelete, RowButtons, useRowMode } from "./rows";
+import CyclePrint from "./CyclePrint";
+
+/** Opens the print window with only this cycle's summary; "Save as PDF" is one of its printers. */
+function printCycle(name) {
+  const title = document.title;
+  document.title = `Redflow hours ${name}`;
+  window.print();
+  document.title = title;
+}
 
 /** A coloured word for how a payment compares, never colour alone. */
 export function Badge({ status }) {
@@ -149,7 +158,7 @@ function RatesForm({ cycles, index, localLabel, change }) {
 const blank = (date, taskTypes) => ({ date, taskType: taskTypes[1], duration: "", notes: "" });
 
 /** The fields of one time entry, for adding and editing. */
-function EntryForm({ initial, taskTypes, rateCents, submitLabel, onSave, onCancel, keepAfterSave }) {
+export function EntryForm({ initial, taskTypes, rateCents, submitLabel, onSave, onCancel, keepAfterSave }) {
   const [values, setValues] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -311,6 +320,7 @@ export default function HoursCycle({ hours: data, today, cycleId, onCycle }) {
           <button className="quiet" disabled={index === cycles.length - 1} onClick={() => onCycle(cycles[index + 1].id)} aria-label="Next cycle">›</button>
           {!cycle.current && <button className="quiet" onClick={() => onCycle(null)}>Current cycle</button>}
           <span className="cycle-bar-status"><Badge status={cycle.status} /></span>
+          <button className="secondary" disabled={!detail} onClick={() => printCycle(cycle.name)}>Save as PDF</button>
         </div>
         <div className="card-head">
           <h2 id="cycle-heading">{cycle.name}{cycle.current && <span className="tag set">Current</span>}</h2>
@@ -320,6 +330,7 @@ export default function HoursCycle({ hours: data, today, cycleId, onCycle }) {
       </section>
 
       {loadError && <div className="error" role="alert">{loadError}</div>}
+      {detail && <CyclePrint cycle={cycle} detail={detail} localLabel={localLabel} today={today} />}
 
       <section className="card wide" aria-labelledby="log-heading">
         <div className="card-head">

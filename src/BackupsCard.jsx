@@ -52,9 +52,12 @@ function BackupRow({ backup, onRestore }) {
 function ExtraFolder({ onError, onCopied }) {
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
+  // The Google Drive for desktop folder, when it's there.
+  const [drive, setDrive] = useState(null);
 
   useEffect(() => {
     invoke("extra_backup_status").then(setStatus).catch((e) => onError(`Could not read the backup settings. ${e}`));
+    invoke("find_google_drive").then(setDrive).catch(() => {});
   }, []);
 
   async function run(work, failure) {
@@ -76,6 +79,12 @@ function ExtraFolder({ onError, onCopied }) {
     }
   }, "Could not use that folder.");
 
+  const useDrive = () => run(async () => {
+    setStatus(await invoke("use_google_drive_for_backups"));
+    onCopied();
+  }, "Could not use Google Drive.");
+  const onDrive = drive && status?.folder === drive;
+
   const stop = () => run(async () => {
     await invoke("stop_extra_backup_folder");
     setStatus(await invoke("extra_backup_status"));
@@ -89,7 +98,11 @@ function ExtraFolder({ onError, onCopied }) {
           For safety, also keep the copies in a folder that is saved online, such as your OneDrive or Google
           Drive folder.
         </div>
-        <div><button className="secondary" disabled={busy} onClick={choose}>{busy ? "Copying…" : "Choose a folder"}</button></div>
+        <div className="calendar-bar">
+          {drive && <button className="secondary" disabled={busy} onClick={useDrive}>{busy ? "Copying…" : "Use Google Drive"}</button>}
+          <button className={drive ? "quiet" : "secondary"} disabled={busy} onClick={choose}>{busy && !drive ? "Copying…" : "Choose a folder"}</button>
+        </div>
+        {drive && <div className="muted">Google Drive for desktop found at <span className="path">{drive}</span>.</div>}
       </div>
     );
   }
@@ -97,11 +110,13 @@ function ExtraFolder({ onError, onCopied }) {
     <div className="extra-folder">
       <div>
         Copies also go to <strong className="path">{status.copies_in}</strong>
+        {onDrive && <span className="tag set">Google Drive</span>}
       </div>
       {status.problem
         ? <div className="warning" role="alert">The last copy didn't work. {status.problem}</div>
         : status.checked_at && <div className="muted">Up to date, checked {when(status.checked_at.replace(" ", "T"))}.</div>}
       <div className="calendar-bar">
+        {drive && !onDrive && <button className="quiet" disabled={busy} onClick={useDrive}>Use Google Drive instead</button>}
         <button className="quiet" disabled={busy} onClick={choose}>Change folder</button>
         <button className="quiet" disabled={busy} onClick={() => run(() => invoke("open_extra_backup_folder"), "Could not open the folder.")}>
           Open folder

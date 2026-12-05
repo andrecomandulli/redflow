@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import AddTask from "./AddTask";
 import CalendarPage, { TodayEvents } from "./CalendarPage";
 import HoursPage, { WeekCard } from "./HoursPage";
+import ShiftTimer from "./ShiftTimer";
 import { isEveryDay, restsToday, toDay } from "./dates";
 import NotesPage, { NoteList } from "./NotesPage";
 import OverduePlan from "./OverduePlan";
@@ -139,6 +140,12 @@ export default function App() {
       hours.refresh().catch(() => {});
     }
   }, [today]);
+
+  // Stopping a shift from the tray opens its review on the Hours page.
+  useEffect(() => {
+    const stop = listen("timer-changed", (event) => event.payload && setView("Hours"));
+    return () => { stop.then((unlisten) => unlisten()); };
+  }, []);
 
   // Loads everything, and again whenever a sticky note changes.
   useEffect(() => {
@@ -453,6 +460,7 @@ export default function App() {
 
         {!found && view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} week={week} />}
         {!found && view === "Dashboard" && tasks && <OverduePlan tasks={tasks} today={today} onUpdate={updateTask} />}
+        {!found && view === "Dashboard" && <ShiftTimer hours={hours} />}
         {!found && view === "Dashboard" && hours.report && (
           <WeekCard report={hours.report} onOpen={() => { setHoursTab("Week"); go("Hours"); }} />
         )}
