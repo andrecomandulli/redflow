@@ -458,6 +458,13 @@ fn tasks_changed(app: AppHandle) -> Result<(), String> {
     app.emit("tasks-changed", ()).map_err(|e| e.to_string())
 }
 
+/// Tells every window that hours changed, after some are logged from quick add.
+#[tauri::command]
+fn hours_changed(app: AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
+    app.emit("hours-changed", ()).map_err(|e| e.to_string())
+}
+
 // These are async because creating a window in a normal command freezes on Windows.
 #[tauri::command]
 async fn open_sticky(app: AppHandle, id: i64) -> Result<(), String> {
@@ -549,6 +556,7 @@ pub fn run() {
             install_update,
             hide_quick_add,
             tasks_changed,
+            hours_changed,
             choose_extra_backup_folder,
             stop_extra_backup_folder,
             open_extra_backup_folder,

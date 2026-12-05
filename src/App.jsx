@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import AddTask from "./AddTask";
 import CalendarPage, { TodayEvents } from "./CalendarPage";
+import HoursPage, { WeekCard } from "./HoursPage";
 import { isEveryDay, restsToday, toDay } from "./dates";
 import NotesPage, { NoteList } from "./NotesPage";
 import OverduePlan from "./OverduePlan";
@@ -15,19 +16,20 @@ import { addDays } from "./calendar";
 import { weekStart } from "./week";
 import WeekChart, { weekTotals } from "./WeekChart";
 import { useCalendar } from "./useCalendar";
+import { useHours } from "./useHours";
 import { useUpdate } from "./useUpdate";
 import { UpdateNotice } from "./UpdatesCard";
 import {
-  CalendarIcon, DashboardIcon, Logo, NotesIcon, PlusIcon, ProjectIcon, ProjectsIcon, SearchIcon, SettingsIcon, TasksIcon,
+  CalendarIcon, DashboardIcon, HoursIcon, Logo, NotesIcon, PlusIcon, ProjectIcon, ProjectsIcon, SearchIcon, SettingsIcon, TasksIcon,
   WarningIcon,
 } from "./icons";
 import "./App.css";
 
 const OWNER_NAME = "Red";
-const VIEWS = ["Dashboard", "My tasks", "Calendar", "Projects", "Notes"];
+const VIEWS = ["Dashboard", "My tasks", "Calendar", "Projects", "Notes", "Hours"];
 const ICONS = {
   Dashboard: DashboardIcon, "My tasks": TasksIcon, Calendar: CalendarIcon, Projects: ProjectsIcon, Notes: NotesIcon,
-  Settings: SettingsIcon,
+  Hours: HoursIcon, Settings: SettingsIcon,
 };
 
 function greeting(now) {
@@ -83,6 +85,10 @@ export default function App() {
   const focusNewTask = useRef(false);
   const calendar = useCalendar(setError);
   const update = useUpdate();
+  const hours = useHours(setError);
+  // The open Hours tab, and the cycle shown on its Cycle tab (null for the current one).
+  const [hoursTab, setHoursTab] = useState("Overview");
+  const [hoursCycle, setHoursCycle] = useState(null);
   const today = toDay(now);
 
   // Keeps the date, greeting and overdue labels right when the app stays open.
@@ -128,7 +134,10 @@ export default function App() {
   // A new day brings back the daily tasks ticked yesterday.
   const firstDay = useRef(today);
   useEffect(() => {
-    if (today !== firstDay.current) refresh().catch((e) => setError(`Could not load your tasks. ${e}`));
+    if (today !== firstDay.current) {
+      refresh().catch((e) => setError(`Could not load your tasks. ${e}`));
+      hours.refresh().catch(() => {});
+    }
   }, [today]);
 
   // Loads everything, and again whenever a sticky note changes.
@@ -332,6 +341,12 @@ export default function App() {
         />
       );
     }
+    if (view === "Hours") {
+      return (
+        <HoursPage hours={hours} today={today} tab={hoursTab} cycleId={hoursCycle} onTab={setHoursTab}
+          onOpenCycle={(id) => { setHoursCycle(id); setHoursTab("Cycle"); }} />
+      );
+    }
     if (view === "Settings") return <SettingsPage calendar={calendar} update={update} onError={setError} />;
     if (view === "Calendar") {
       return (
@@ -380,6 +395,7 @@ export default function App() {
     }
     if (view === "Calendar") return "Events, and tasks with a due date.";
     if (view === "Settings") return null;
+    if (view === "Hours") return "Billing cycles run from the 9th to the 23rd and the 24th to the 8th.";
     if (view === "Notes") return `${notes.length} ${notes.length === 1 ? "note" : "notes"}.`;
     return `${openTotal} open ${openTotal === 1 ? "task" : "tasks"}.`;
   }
@@ -437,6 +453,9 @@ export default function App() {
 
         {!found && view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} week={week} />}
         {!found && view === "Dashboard" && tasks && <OverduePlan tasks={tasks} today={today} onUpdate={updateTask} />}
+        {!found && view === "Dashboard" && hours.report && (
+          <WeekCard report={hours.report} onOpen={() => { setHoursTab("Week"); go("Hours"); }} />
+        )}
         {!found && view === "Dashboard" && <TodayEvents calendar={calendar} today={today} />}
         {page()}
         {!found && view === "Dashboard" && tasks && <WeekChart week={week} today={today} />}

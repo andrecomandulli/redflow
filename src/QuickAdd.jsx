@@ -5,10 +5,19 @@ import { addDays } from "./calendar";
 import { toDay } from "./dates";
 
 const WHEN = [["", "No date"], ["today", "Today"], ["tomorrow", "Tomorrow"]];
+const TASK_TYPES = ["Orientation", "Messaging Shift", "Shadowing", "Meetings", "Elearning", "Other"];
+const WORKED_ON = [["0", "Today"], ["-1", "Yesterday"]];
 
-/** The small window that Ctrl+Shift+Space opens from any program. Enter adds, Escape closes. */
+/**
+ * The small window that Ctrl+Shift+Space opens from any program. Enter adds, Escape closes.
+ * It adds a task, or logs hours on the Hours page.
+ */
 export default function QuickAdd() {
+  const [mode, setMode] = useState("task");
   const [title, setTitle] = useState("");
+  const [duration, setDuration] = useState("");
+  const [taskType, setTaskType] = useState(TASK_TYPES[1]);
+  const [workedOn, setWorkedOn] = useState("0");
   const [when, setWhen] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -18,6 +27,7 @@ export default function QuickAdd() {
     document.body.classList.add("quick-add-body");
     const stop = listen("quick-add-open", () => {
       setTitle("");
+      setDuration("");
       setError("");
       input.current?.focus();
     });
@@ -33,8 +43,30 @@ export default function QuickAdd() {
 
   const close = () => invoke("hide_quick_add");
 
+  function choose(next) {
+    setMode(next);
+    setError("");
+    setTimeout(() => input.current?.focus());
+  }
+
+  async function logHours() {
+    if (!duration.trim() || saving) return;
+    setSaving(true);
+    try {
+      const date = addDays(toDay(new Date()), Number(workedOn));
+      await invoke("add_time_entry", { details: { date, taskType, duration, notes: "" } });
+      await invoke("hours_changed");
+      setDuration("");
+      close();
+    } catch (e) {
+      setError(String(e));
+    }
+    setSaving(false);
+  }
+
   async function submit(event) {
     event.preventDefault();
+    if (mode === "hours") return logHours();
     const name = title.trim();
     if (!name || saving) return;
     setSaving(true);
@@ -53,17 +85,37 @@ export default function QuickAdd() {
 
   return (
     <form className="quick-add" onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && close()}>
-      <div className="quick-add-line">
-        <input ref={input} autoFocus className="title-input" aria-label="New task name" placeholder="Add a task"
-          maxLength={500} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <select aria-label="Due date" value={when} onChange={(e) => setWhen(e.target.value)}>
-          {WHEN.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-        </select>
-        <button className="primary" type="submit" disabled={saving || !title.trim()}>Add</button>
+      {mode === "task" ? (
+        <div className="quick-add-line">
+          <input ref={input} autoFocus className="title-input" aria-label="New task name" placeholder="Add a task"
+            maxLength={500} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <select aria-label="Due date" value={when} onChange={(e) => setWhen(e.target.value)}>
+            {WHEN.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+          <button className="primary" type="submit" disabled={saving || !title.trim()}>Add</button>
+        </div>
+      ) : (
+        <div className="quick-add-line">
+          <input ref={input} autoFocus className="quick-add-time" aria-label="Time worked, as h:mm" placeholder="h:mm"
+            inputMode="numeric" value={duration} onChange={(e) => setDuration(e.target.value)} />
+          <select aria-label="Task type" className="quick-add-type" value={taskType} onChange={(e) => setTaskType(e.target.value)}>
+            {TASK_TYPES.map((t) => <option key={t}>{t}</option>)}
+          </select>
+          <select aria-label="Day worked" value={workedOn} onChange={(e) => setWorkedOn(e.target.value)}>
+            {WORKED_ON.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+          <button className="primary" type="submit" disabled={saving || !duration.trim()}>Log</button>
+        </div>
+      )}
+      <div className="quick-add-foot">
+        <div className="modes" role="group" aria-label="Add">
+          <button type="button" className="quiet" aria-pressed={mode === "task"} onClick={() => choose("task")}>Task</button>
+          <button type="button" className="quiet" aria-pressed={mode === "hours"} onClick={() => choose("hours")}>Hours</button>
+        </div>
+        {error
+          ? <div className="error" role="alert">{error}</div>
+          : <div className="muted">Enter adds it to Redflow. Esc closes.</div>}
       </div>
-      {error
-        ? <div className="error" role="alert">{error}</div>
-        : <div className="muted">Enter adds it to Redflow. Esc closes.</div>}
     </form>
   );
 }
