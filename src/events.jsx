@@ -89,7 +89,31 @@ function warning(event, verb) {
 }
 
 /** One event on one day. */
-export function EventRow({ event, day, calendars, onUpdate, onDelete }) {
+const ANSWERS = [["accepted", "Yes"], ["tentative", "Maybe"], ["declined", "No"]];
+
+/** Yes, Maybe or No for an invitation. "No" hides the event, as Google does. */
+function Answer({ event, name, onRespond }) {
+  const [sending, setSending] = useState(null);
+  async function send(answer) {
+    if (sending || answer === event.response) return;
+    setSending(answer);
+    await onRespond(event, answer);
+    setSending(null);
+  }
+  return (
+    <div className="rsvp" role="group" aria-label={`Your answer to ${name}`}>
+      <span className="muted">Going?</span>
+      {ANSWERS.map(([answer, label]) => (
+        <button key={answer} className="quiet" aria-pressed={event.response === answer} disabled={Boolean(sending)}
+          onClick={() => send(answer)}>
+          {sending === answer ? "Sending…" : label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function EventRow({ event, day, calendars, onUpdate, onDelete, onRespond }) {
   const row = useRowMode();
   const [values, setValues] = useState(null);
   const [problem, setProblem] = useState("");
@@ -160,6 +184,7 @@ export function EventRow({ event, day, calendars, onUpdate, onDelete }) {
           </button>
         )}
       </div>
+      {event.response && onRespond && <Answer event={event} name={name} onRespond={onRespond} />}
     </li>
   );
 }

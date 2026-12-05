@@ -553,3 +553,8 @@ legend { padding: 0; font-weight: 600; }
 .update-notice { border-color: var(--accent); }
 .update-notes { white-space: pre-line; }
 .update-button { padding: 0 18px; border-radius: 10px; }
+
+/* Answering an invitation. */
+.rsvp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 0 10px 30px; }
+.rsvp .muted { margin-right: 6px; }
+.rsvp [aria-pressed="true"] { background: rgb(177 48 48 / 22%); color: var(--text); font-weight: 600; }

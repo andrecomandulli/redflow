@@ -21,6 +21,7 @@ function EventList({ events, day, calendar }) {
           calendars={calendar.calendars}
           onUpdate={calendar.updateEvent}
           onDelete={calendar.deleteEvent}
+          onRespond={calendar.respond}
         />
       ))}
     </ul>
@@ -213,7 +214,7 @@ export default function CalendarPage({ calendar, tasks, now, today, search, erro
         <Popup label={dayHeading(popup.day, today)} error={error} onClose={close}>
           <ul>
             <EventRow event={openEvent} day={popup.day} calendars={calendar.calendars}
-              onUpdate={updateAndClose} onDelete={calendar.deleteEvent} />
+              onUpdate={updateAndClose} onDelete={calendar.deleteEvent} onRespond={calendar.respond} />
           </ul>
           <button className="secondary" onClick={close}>Close</button>
         </Popup>

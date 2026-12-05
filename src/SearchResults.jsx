@@ -66,7 +66,7 @@ export default function SearchResults({ found, today, calendar, renderTasks, onO
                   <div className="muted search-day">{dayHeading(day, today)}</div>
                   <ul>
                     <EventRow event={event} day={day} calendars={calendar.calendars}
-                      onUpdate={calendar.updateEvent} onDelete={calendar.deleteEvent} />
+                      onUpdate={calendar.updateEvent} onDelete={calendar.deleteEvent} onRespond={calendar.respond} />
                   </ul>
                 </li>
               );

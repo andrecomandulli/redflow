@@ -142,6 +142,23 @@ pub async fn update_event(
     .await
 }
 
+/// Answers an invitation in Google, then updates the local copy.
+#[tauri::command]
+pub async fn respond_to_event(app: AppHandle, calendar_id: String, id: String, answer: String) -> Result<(), String> {
+    if !crate::google::ANSWERS.contains(&answer.as_str()) {
+        return Err("That answer isn't valid.".into());
+    }
+    in_background(app, move |app, google| {
+        let _work = google.work.lock().map_err(|e| e.to_string())?;
+        let calendar = find_calendar(app, &calendar_id)?;
+        match google.respond(&calendar, &id, &answer).map_err(|e| e.message)? {
+            Some(event) => with_db(app, |conn| calendar::save_event(conn, &event)),
+            None => with_db(app, |conn| calendar::remove_event(conn, &calendar_id, &id)),
+        }
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn delete_event(
     app: AppHandle,

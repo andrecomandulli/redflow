@@ -409,6 +409,18 @@ impl Google {
             .ok_or_else(|| "Google sent an incomplete answer.".to_string().into())
     }
 
+/// Answers an invitation: "accepted", "tentative" or "declined". Only the user's own answer
+    /// changes. Nobody is emailed. Returns the event as it is now, or None when it was declined,
+    /// because declined events are not shown.
+    pub fn respond(&self, calendar: &Calendar, id: &str, answer: &str) -> Result<Option<Event>, ApiError> {
+        let url = api_url(&["calendars", &calendar.id, "events", id], &[])?;
+        let current = self.call("GET", &url, None, None)?;
+        let body = with_answer(&current, answer).ok_or_else(|| ApiError::from("You aren't invited to this event.".to_string()))?;
+        let url = api_url(&["calendars", &calendar.id, "events", id], &[("sendUpdates", "none")])?;
+        let saved = self.call("PATCH", &url, current["etag"].as_str(), Some(&body))?;
+        Ok(read_event(calendar, &saved))
+    }
+
     pub fn delete_event(&self, calendar_id: &str, id: &str, etag: &str) -> Result<(), ApiError> {
         let url = api_url(&["calendars", calendar_id, "events", id], &[])?;
         match self.call("DELETE", &url, Some(etag), None) {
@@ -518,6 +530,16 @@ fn event_color(id: &str) -> &'static str {
 }
 
 /// Turns Google's event into ours. Skips cancelled events and declined invitations.
+pub const ANSWERS: [&str; 3] = ["accepted", "tentative", "declined"];
+
+/// The guest list with the user's own answer changed, ready to send. None when the user isn't a guest.
+fn with_answer(event: &Value, answer: &str) -> Option<Value> {
+    let mut guests = event["attendees"].as_array()?.clone();
+    let me = guests.iter_mut().find(|g| g["self"] == true)?;
+    me["responseStatus"] = json!(answer);
+    Some(json!({ "attendees": guests }))
+}
+
 fn read_event(calendar: &Calendar, item: &Value) -> Option<Event> {
     let guests = item["attendees"].as_array();
     let me = guests.and_then(|guests| guests.iter().find(|g| g["self"] == true));
@@ -555,6 +577,23 @@ fn read_event(calendar: &Calendar, item: &Value) -> Option<Event> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answering_changes_only_my_own_answer() {
+        let event = json!({ "attendees": [
+            { "email": "boss@example.com", "responseStatus": "accepted", "organizer": true },
+            { "email": "me@example.com", "self": true, "responseStatus": "needsAction" },
+            { "email": "other@example.com", "responseStatus": "declined" }
+        ]});
+        let body = with_answer(&event, "tentative").unwrap();
+        let guests = body["attendees"].as_array().unwrap();
+        assert_eq!(guests.len(), 3);
+        assert_eq!(guests[1]["responseStatus"], "tentative");
+        assert_eq!(guests[0]["responseStatus"], "accepted");
+        assert_eq!(guests[2]["responseStatus"], "declined");
+        assert!(with_answer(&json!({ "attendees": [{ "email": "x@example.com" }] }), "accepted").is_none());
+        assert!(with_answer(&json!({}), "accepted").is_none());
+    }
 
     fn calendar() -> Calendar {
         read_calendar(&json!({

@@ -549,7 +549,8 @@ pub fn run() {
             google_commands::set_calendar_shown,
             google_commands::add_event,
             google_commands::update_event,
-            google_commands::delete_event
+            google_commands::delete_event,
+            google_commands::respond_to_event
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

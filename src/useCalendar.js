@@ -117,5 +117,7 @@ export function useCalendar(onError) {
     updateEvent: (event, details) =>
       change("update_event", { ...key(event), details }, "Could not change the event."),
     deleteEvent: (event) => change("delete_event", key(event), "Could not delete the event."),
+    respond: (event, answer) =>
+      change("respond_to_event", { calendarId: event.calendar_id, id: event.id, answer }, "Could not send your answer."),
   };
 }
