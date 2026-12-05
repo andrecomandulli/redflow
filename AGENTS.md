@@ -40,8 +40,8 @@ Instructions for AI agents working on this project.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
 - Latest installer: 0.4.0 (2026-12-04), the first named Redflow: new look, repeating tasks, backups (with a second folder), reminders, quick add, search everything, checklists, archiving and daily planning. In `src-tauri/target/release/bundle/nsis/Redflow_0.4.0_x64-setup.exe`. 0.3.0 was the last named Task Dashboard.
 - The app is named Redflow. The identifier `com.taskdashboard.desktop`, the project folder and the program file keep the old name, so Red's data and Google sign-in stay where they are. The next installer installs as a new app named Redflow: Red must uninstall Task Dashboard and leave its "delete app data" box unticked, or both copies would share one database.
-- A daily task may have no due date: it shows as "Every day" (its own group in My tasks, and in Today's focus), is never overdue, and is in the daily reminder. Ticking it marks it done for today; the next day `reopen_daily` (run on every task load) leaves a finished copy for that day and opens it again with its checklist unticked. Weekly and monthly tasks still need a date.
-- Tasks can repeat daily, weekly or monthly, counted from the due date. Finishing one leaves a finished copy and moves the task to its first date after today; reopening the latest copy moves it back. Monthly tasks keep the chosen day (the 31st becomes the 30th or 28th in shorter months, then returns).
+- A daily or weekdays task may have no due date: it shows as "Every day" or "Every weekday" (its own group in My tasks, and in Today's focus), is never overdue, and is in the daily reminder. Ticking it marks it done for today; the next day `reopen_daily` (run on every task load) leaves a finished copy for that day and opens it again with its checklist unticked. A weekdays task without a date stays out of Today's focus and the reminder on Saturday and Sunday. Weekly and monthly tasks still need a date.
+- Tasks can repeat daily, on weekdays (Monday to Friday: a Friday task moves to Monday), weekly or monthly, counted from the due date. A repeating task may have an end date ("until", the `repeat_until` column, layout version 11): ticking it when its next date would be past the end simply finishes it, the calendar shows no dates after it, and an every-day task without a date stops coming back and leaves Today's focus (My tasks says "ended"). Finishing one leaves a finished copy and moves the task to its first date after today; reopening the latest copy moves it back. Monthly tasks keep the chosen day (the 31st becomes the 30th or 28th in shorter months, then returns).
 - Git is set up. The code is in a public GitHub repository, andrecomandulli/redflow (remote `origin`, branch `main`), made public on 2026-12-04 for automatic updates. Push only when Red asks. Anyone can read it, so never commit passwords, keys, tokens or personal data. It holds code only: the database and backups stay on the computer.
 
 ## Owner
@@ -227,5 +227,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Dark sidebar and the reference's charcoal, gray and coral colors | Red found the red sidebar off; colors measured from the reference |
 | 2026-12-04 | Main color #b13030 instead of coral | Red's choice; white text on it is also easier to read |
 | 2026-12-04 | Automatic updates from signed GitHub releases | Red's choice; repository made public for it; signed so only Red's builds install |
-| 2026-12-05 | Daily tasks without a date ("Every day") | Red's choice, for things done the same day |
-| 2026-12-05 | Answer invitations in Redflow, without emailing the organizer | Red's choice |
+| 2026-12-04 | Daily tasks without a date ("Every day") | Red's choice, for things done the same day |
+| 2026-12-04 | Answer invitations in Redflow, without emailing the organizer | Red's choice |
+| 2026-12-04 | "Weekdays" repeat, separate from "Daily" | Red's choice: some daily tasks aren't for weekends |
+| 2026-12-04 | Repeating tasks can have an end date ("until") | Red's choice, over a start date or "every N days" |
