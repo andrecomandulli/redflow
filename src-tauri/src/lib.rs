@@ -1,4 +1,5 @@
 mod db;
+mod tray;
 
 use rusqlite::Connection;
 use std::sync::Mutex;
@@ -80,14 +81,18 @@ fn set_task_done(db: State<Db>, id: i64, done: bool) -> Result<(), String> {
 
 pub fn run() {
     tauri::Builder::default()
+        // Opening the app again shows the running copy instead of starting a second one.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_window(app)))
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let conn = Connection::open(dir.join("tasks.db"))?;
             db::migrate(&conn)?;
             app.manage(Db(Mutex::new(conn)));
+            tray::create(app)?;
             Ok(())
         })
+        .on_window_event(tray::hide_on_close)
         .invoke_handler(tauri::generate_handler![
             list_tasks,
             add_task,
