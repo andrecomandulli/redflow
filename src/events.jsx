@@ -47,9 +47,9 @@ function EventFields({ values, onChange }) {
   );
 }
 
-/** The form for a new event. `calendars` are the ones that can be changed. */
-export function AddEvent({ calendars, onAdd, onClose }) {
-  const [values, setValues] = useState(() => newEventValues(calendars[0].id));
+/** The form for a new event. `calendars` are the ones that can be changed, `start` is optional. */
+export function AddEvent({ calendars, start, onAdd, onClose }) {
+  const [values, setValues] = useState(() => newEventValues(calendars[0].id, start));
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
 

@@ -20,7 +20,9 @@ Instructions for AI agents working on this project.
 - Notes save automatically half a second after typing stops, and when the note closes or the app loses focus. A note can link to one project or one task. Deleting that project or task keeps the note.
 - A note can be popped out as a sticky: a small window with its own color, pin, place and size, reopened when the app starts. While it is out, it can only be edited there, so two copies never overwrite each other.
 - Formatted text is saved as editor JSON in `content`. `body` holds the same text without formatting, for search.
-- Google Calendar: view, add, edit and delete events, on the Calendar page and in Today's events on the dashboard. Tested only against a pretend Google server so far; Red still has to connect a real account with `docs/google-calendar-setup.md`.
+- Google Calendar: view, add, edit and delete events, on the Calendar page and in Today's events on the dashboard. Red's real account is connected. Setup steps are in `docs/google-calendar-setup.md`.
+- The Calendar page opens as a week (Sunday to Saturday) with an hour grid; a list is one click away, and searching always shows a list. Clicking an event or task opens it in a window, and clicking an empty slot adds an event. An optional second time zone shows beside the local hours. The chosen view and time zone are kept in `localStorage`.
+- Event colors are the calendar's color. Single-event colors and unanswered invitations are not shown as in Google: that needs new columns.
 - Google holds the original events. The database keeps a copy (31 days back, 366 ahead) for offline viewing. It is refreshed at start, every 5 minutes and when the app gets focus. Changing events needs the internet.
 - Editing or deleting a repeating event affects only that day. Guests are not emailed. Events Red can't change show "Open in Google".
 - Settings holds the Google Calendar connection.
@@ -143,7 +145,8 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - `src/TextEditor.jsx`: the formatting buttons and text box
 - `src/StickyNote.jsx` and `src-tauri/src/sticky.rs`: what a sticky shows, and its window. Sticky colors are listed in `StickyNote.jsx`, `notes.rs` and `App.css`.
 - `src/rows.jsx`: edit and delete steps shared by tasks, projects and events
-- `src/CalendarPage.jsx` and `src/events.jsx`: the Calendar page and Today's events, and one event with its form
+- `src/CalendarPage.jsx` and `src/events.jsx`: the Calendar page with its list and windows, Today's events, and one event with its form
+- `src/WeekView.jsx` and `src/week.js`: the weekly grid, and where events go in it
 - `src/useCalendar.js` and `src/calendar.js`: when to sync, and event dates and times
 - `src/SettingsPage.jsx`: connecting Google and choosing calendars
 - `src-tauri/src/google.rs` and `google_commands.rs`: sign-in and talking to Google, and the commands the screen calls
@@ -188,3 +191,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | TipTap for text formatting | Red approved the add-on |
 | 2026-12-04 | Google Calendar: show and change events | Red's choice |
 | 2026-12-04 | Red's own Google Cloud project, sign-in kept in the password store | Free, and no secrets in the project |
+| 2026-12-04 | Weekly calendar view, based on Google Calendar's | Red's choice |

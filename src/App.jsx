@@ -282,8 +282,11 @@ export default function App() {
         <CalendarPage
           calendar={calendar}
           tasks={all}
+          now={now}
           today={today}
           search={search}
+          error={error}
+          onClearError={() => setError("")}
           renderTasks={list}
           onOpenSettings={() => go("Settings")}
         />

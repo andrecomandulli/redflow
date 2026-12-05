@@ -255,6 +255,93 @@ li label input:checked::after, .check input:checked::after { content: "\2713"; c
 .event-actions .muted { flex: 1; }
 .event-actions select { margin-right: auto; max-width: 240px; }
 
+.card.wide { max-width: none; }
+.modes { display: flex; gap: 2px; }
+.modes [aria-pressed="true"] { background: var(--soft); color: var(--text); font-weight: 600; }
+
+dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+}
+
+dialog::backdrop { background: rgb(0 0 0 / 45%); }
+dialog ul { margin: 12px 0; }
+dialog .row { flex-wrap: wrap; }
+
+.week-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.week-bar h2 { margin-left: 8px; }
+.week-bar .quiet { min-width: 44px; font-size: 20px; }
+
+/* The side with the hours and the seven days use the same columns in every part. */
+.week {
+  --side-width: 60px;
+  position: relative;
+  height: calc(100vh - 290px);
+  min-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.week[data-zones="2"] { --side-width: 116px; }
+.week-head, .week-body { min-width: 760px; }
+.week-head { position: sticky; top: 0; z-index: 3; background: var(--card); border-bottom: 1px solid var(--line); }
+.week-head.unfolded { position: static; }
+.week-days, .week-body { display: grid; grid-template-columns: var(--side-width) repeat(7, minmax(0, 1fr)); }
+.week-strip { display: grid; grid-template-columns: var(--side-width) minmax(0, 1fr); padding-bottom: 4px; }
+.week-side { position: sticky; left: 0; z-index: 2; display: flex; align-items: flex-end; background: var(--card); color: var(--muted); font-size: 11px; }
+.week-side > span { flex: 1; min-width: 0; padding: 4px; text-align: right; overflow-wrap: anywhere; }
+.week-side .quiet { width: 100%; min-height: 24px; padding: 0 4px; font-size: 12px; }
+.week-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; font-size: 12px; color: var(--muted); }
+.week-day span { display: grid; place-content: center; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; color: var(--text); }
+.week-day[aria-current] { color: var(--accent); font-weight: 600; }
+.week-day[aria-current] span { background: var(--accent); color: var(--on-accent); }
+.week-lanes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 24px; gap: 2px 0; }
+
+.week-body .week-side { align-items: stretch; }
+.week-hours { position: relative; flex: 1; }
+.week-hours span { position: absolute; right: 6px; transform: translateY(-50%); white-space: nowrap; }
+
+.week-column {
+  position: relative;
+  border-left: 1px solid var(--line);
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--hour) - 1px), var(--line) calc(var(--hour) - 1px) var(--hour));
+}
+
+.week-column.can-add { cursor: pointer; }
+
+.week-event, .week-task, .week-more {
+  min-width: 0;
+  margin-right: 3px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.week-event { background: var(--accent); color: var(--on-accent); }
+.week-task { border: 1px solid var(--accent); background: var(--card); }
+.week-more { background: transparent; color: var(--muted); }
+.week-more:hover, .week-task:hover { background: var(--soft); }
+.week-column .week-event { position: absolute; display: flex; flex-direction: column; margin: 0; white-space: normal; }
+.week-column .week-event.short { display: block; white-space: nowrap; }
+.week-event b { font-weight: 600; }
+.week-event b + span { flex: none; }
+.week-column .week-event:focus-visible { z-index: 1; }
+.week-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); pointer-events: none; }
+.week-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.week-zone select { min-height: 44px; max-width: 260px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .event-times .check { flex: none; min-height: 44px; padding: 0 8px; }
 .check input { width: 18px; min-height: 0; height: 18px; padding: 0; border-radius: 5px; }

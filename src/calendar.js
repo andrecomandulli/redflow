@@ -20,7 +20,7 @@ export function dayHeading(day, today) {
 }
 
 /** The first and last day an event is on. */
-function eventDays(event) {
+export function eventDays(event) {
   if (event.all_day) return [event.starts, addDays(event.ends, -1)];
   const start = new Date(event.starts);
   // An event that ends at midnight is not on the next day.
@@ -61,10 +61,15 @@ const spread = (name, date) => ({ [`${name}Day`]: toDay(date), [`${name}Time`]: 
 const startOf = (values) => new Date(`${values.startDay}T${values.startTime}`);
 const endOf = (values) => new Date(`${values.endDay}T${values.endTime}`);
 
-/** A new event starts at the next full hour and lasts one hour. */
-export function newEventValues(calendarId) {
+function nextHour() {
   const start = new Date();
   start.setHours(start.getHours() + 1, 0, 0, 0);
+  return start;
+}
+
+/** A new event lasts one hour, and starts at the next full hour unless a start is given. */
+export function newEventValues(calendarId, givenStart) {
+  const start = givenStart ?? nextHour();
   return {
     title: "",
     location: "",
