@@ -111,7 +111,9 @@ h2 { font-size: 17px; }
 .nav-item { justify-content: flex-start; gap: 12px; }
 .nav-item { border-radius: 12px; }
 .nav-item:hover { background: var(--bg); color: var(--text); }
-.nav-item[aria-current="page"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+/* The open page is a soft red tint, so "New task" stays the only solid red in the sidebar. */
+.nav-item[aria-current="page"] { background: rgb(177 48 48 / 22%); color: var(--text); font-weight: 600; }
+.nav-item[aria-current="page"] .icon { color: var(--accent-text); }
 .nav-bottom { margin-top: auto; }
 .nav-bottom .nav-item { width: 100%; }
 .nav-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
