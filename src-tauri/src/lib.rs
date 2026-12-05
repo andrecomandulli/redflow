@@ -1,36 +1,46 @@
 mod db;
 mod tray;
 
+use db::TaskDetails;
 use rusqlite::Connection;
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
 struct Db(Mutex<Connection>);
 
-fn clean_title(title: &str) -> Result<&str, String> {
-    match title.trim() {
-        "" => Err("The task needs a name.".into()),
-        title => Ok(title),
+fn clean_name(name: &str) -> Result<String, String> {
+    match name.trim() {
+        "" => Err("It needs a name.".into()),
+        name => Ok(name.into()),
     }
 }
 
-fn check_details(conn: &Connection, priority: i64, due_date: Option<&str>) -> Result<(), String> {
-    if !(1..=3).contains(&priority) {
+fn check_details(conn: &Connection, mut task: TaskDetails) -> Result<TaskDetails, String> {
+    task.title = clean_name(&task.title)?;
+    if !(1..=3).contains(&task.priority) {
         return Err("That priority isn't valid.".into());
     }
-    if let Some(day) = due_date {
+    if let Some(day) = &task.due_date {
         if !db::is_valid_day(conn, day).map_err(|e| e.to_string())? {
             return Err("That due date isn't valid.".into());
         }
     }
-    Ok(())
+    Ok(task)
+}
+
+fn explain(error: rusqlite::Error) -> String {
+    if db::is_duplicate(&error) {
+        "A project with that name already exists.".into()
+    } else {
+        error.to_string()
+    }
 }
 
 fn require_found(result: rusqlite::Result<bool>) -> Result<(), String> {
     match result {
         Ok(true) => Ok(()),
-        Ok(false) => Err("That task no longer exists.".into()),
-        Err(e) => Err(e.to_string()),
+        Ok(false) => Err("It no longer exists.".into()),
+        Err(e) => Err(explain(e)),
     }
 }
 
@@ -41,30 +51,23 @@ fn list_tasks(db: State<Db>) -> Result<Vec<db::Task>, String> {
 }
 
 #[tauri::command]
-fn add_task(
-    db: State<Db>,
-    title: String,
-    priority: i64,
-    due_date: Option<String>,
-) -> Result<(), String> {
-    let title = clean_title(&title)?;
+fn add_task(db: State<Db>, details: TaskDetails) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    check_details(&conn, priority, due_date.as_deref())?;
-    db::add(&conn, title, priority, due_date.as_deref()).map_err(|e| e.to_string())
+    let details = check_details(&conn, details)?;
+    db::add(&conn, &details).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn update_task(
-    db: State<Db>,
-    id: i64,
-    title: String,
-    priority: i64,
-    due_date: Option<String>,
-) -> Result<(), String> {
-    let title = clean_title(&title)?;
+fn update_task(db: State<Db>, id: i64, details: TaskDetails) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    check_details(&conn, priority, due_date.as_deref())?;
-    require_found(db::update(&conn, id, title, priority, due_date.as_deref()))
+    let details = check_details(&conn, details)?;
+    require_found(db::update(&conn, id, &details))
+}
+
+#[tauri::command]
+fn set_task_done(db: State<Db>, id: i64, done: bool) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(db::set_done(&conn, id, done))
 }
 
 #[tauri::command]
@@ -74,9 +77,29 @@ fn delete_task(db: State<Db>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_task_done(db: State<Db>, id: i64, done: bool) -> Result<(), String> {
+fn list_projects(db: State<Db>) -> Result<Vec<db::Project>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::set_done(&conn, id, done))
+    db::list_projects(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn add_project(db: State<Db>, name: String) -> Result<(), String> {
+    let name = clean_name(&name)?;
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::add_project(&conn, &name).map_err(explain)
+}
+
+#[tauri::command]
+fn rename_project(db: State<Db>, id: i64, name: String) -> Result<(), String> {
+    let name = clean_name(&name)?;
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(db::rename_project(&conn, id, &name))
+}
+
+#[tauri::command]
+fn delete_project(db: State<Db>, id: i64) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(db::delete_project(&conn, id))
 }
 
 pub fn run() {
@@ -98,7 +121,11 @@ pub fn run() {
             add_task,
             update_task,
             set_task_done,
-            delete_task
+            delete_task,
+            list_projects,
+            add_project,
+            rename_project,
+            delete_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

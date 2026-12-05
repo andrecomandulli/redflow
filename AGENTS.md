@@ -12,9 +12,11 @@ Instructions for AI agents working on this project.
 
 - Project folder: `C:UsersandreProjects	ask-dashboard`. This copy of AGENTS.md is the current one.
 - Red approved the first-screen mockup: https://claude.ai/artifact/2L9EFSdbtYHE1fquHfUnMz
-- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities and the My tasks page.
-- Left out of the mockup for now: project labels on tasks and the sidebar project list. Projects are not built yet.
-- Projects, Notes and Settings appear in the sidebar as "Soon".
+- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, and the system tray.
+- Closing the window hides the app in the system tray. Quit is in the tray menu.
+- Deleting a project keeps its tasks, without a project. Project names must be different from each other.
+- The sidebar lists every project. There is no way to archive a finished one yet.
+- Notes and Settings appear in the sidebar as "Soon".
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
 - Git is set up locally. A private GitHub repository for off-computer backup is still only a suggestion.
@@ -112,6 +114,8 @@ Run these in the project folder.
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Test the task storage |
 | `npm run tauri build -- --bundles nsis` | Make the Windows installer, in `src-tauri/target/release/bundle/nsis/` |
 
+Quit any running copy from the tray before `npm run tauri dev`. Only one copy can run, so otherwise the running one opens instead of the new code.
+
 Windows needs Node.js, Rust and Microsoft C++ Build Tools.
 
 The installed app does not update itself. After a change, raise `version` in `src-tauri/tauri.conf.json`, build again and run the new installer. The installer is not code-signed, so Windows may show a warning.
@@ -119,8 +123,11 @@ The installed app does not update itself. After a change, raise `version` in `sr
 ### Where things are
 
 - `src/App.jsx` and `src/App.css`: the screen, and the colors for both themes
-- `src/TaskFields.jsx` and `src/dates.js`: priority and due date controls, and date wording
-- `src/TaskRow.jsx`: one task in the list, with its edit and delete steps
+- `src/AddTask.jsx` and `src/TaskRow.jsx`: the new task form, and one task in a list
+- `src/TaskFields.jsx` and `src/dates.js`: project, priority and due date controls, and date wording
+- `src/ProjectsPage.jsx`: the project list and progress bars
+- `src/rows.jsx`: edit and delete steps shared by tasks and projects
+- `src-tauri/src/tray.rs`: the tray icon and its menu
 - `src-tauri/src/db.rs`: storage and its tests. To change the layout, add a step to `migrate`; never edit an old step.
 - `src-tauri/src/lib.rs`: the commands the screen can call
 - Red's tasks: `%APPDATA%com.taskdashboard.desktop	asks.db`, outside the project. Changing `identifier` in `tauri.conf.json` makes the app look in a different folder.
@@ -149,3 +156,6 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | First-screen mockup approved | Red's choice |
 | 2026-12-04 | Installers only when Red asks | Avoid a new one after every change |
 | 2026-12-04 | Added due dates and priorities to saved tasks | Needed for My tasks and later summary cards |
+| 2026-12-04 | Closing the window keeps the app in the tray | Red's choice |
+| 2026-12-04 | Added Tauri's single-instance plugin | Stops a second copy starting while the app is hidden |
+| 2026-12-04 | Added projects; deleting one keeps its tasks | Avoids losing tasks by accident |

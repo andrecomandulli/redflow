@@ -99,6 +99,8 @@ h2 { font-size: 17px; }
 
 .nav-item[aria-current="page"] { background: var(--soft); color: var(--text); font-weight: 600; }
 .nav-bottom { margin-top: auto; }
+.nav-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-heading { padding: 18px 12px 6px; font-size: 12px; color: var(--muted); }
 .soon { font-size: 12px; }
 
 main {
@@ -124,6 +126,40 @@ header { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
   border-radius: 12px;
 }
 
+.heading { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.project-select { max-width: 160px; }
+
+.project-link {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.project-link:hover { background: var(--soft); }
+.progress { flex: none; display: flex; align-items: center; gap: 10px; }
+.progress span { min-width: 84px; font-size: 12px; }
+
+progress {
+  appearance: none;
+  width: 140px;
+  height: 6px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--accent); }
+progress::-moz-progress-bar { background: var(--accent); }
+
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 form { display: flex; flex-wrap: wrap; gap: 8px; }
 form input, form select { padding: 0 12px; background: var(--bg); }
@@ -138,8 +174,8 @@ form.row { gap: 8px; padding: 8px 0; }
 .group { margin-top: 12px; }
 .group ul { margin-top: 10px; }
 .count { font-size: 14px; font-weight: 400; }
-.due, .priority { font-size: 12px; color: var(--muted); }
-.due { display: block; margin-top: 3px; }
+.details, .priority { font-size: 12px; color: var(--muted); }
+.details { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 3px; }
 .overdue { color: var(--danger); }
 .priority { flex: none; width: 52px; text-align: right; }
 .priority.high { color: var(--text); font-weight: 600; }
@@ -192,4 +228,6 @@ li label input:checked::after { content: "\2713"; color: var(--on-accent); font-
   .app { flex-direction: column; }
   .sidebar { position: static; flex: none; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   main { padding: 20px 16px; }
+  .row { flex-wrap: wrap; }
+  .row > label, .project-link, .question { flex-basis: 100%; }
 }

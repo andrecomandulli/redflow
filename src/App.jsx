@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import AddTask from "./AddTask";
 import { toDay } from "./dates";
-import TaskFields from "./TaskFields";
+import ProjectsPage, { Progress } from "./ProjectsPage";
 import TaskRow from "./TaskRow";
 import "./App.css";
 
 const OWNER_NAME = "Red";
-const VIEWS = ["Dashboard", "My tasks"];
-const UPCOMING_VIEWS = ["Projects", "Notes"];
+const VIEWS = ["Dashboard", "My tasks", "Projects"];
+const UPCOMING_VIEWS = ["Notes"];
 
 function initialTheme() {
   const saved = localStorage.getItem("theme");
@@ -47,18 +48,16 @@ function groupTasks(tasks, today) {
 
 export default function App() {
   const [theme, setTheme] = useState(initialTheme);
+  // Either one of VIEWS, or a project's id while that project is open.
   const [view, setView] = useState("Dashboard");
   const [now, setNow] = useState(() => new Date());
   const [tasks, setTasks] = useState(null);
-  const [draft, setDraft] = useState("");
-  const [priority, setPriority] = useState(2);
-  const [dueDate, setDueDate] = useState("");
+  const [projects, setProjects] = useState([]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
   const newTaskInput = useRef(null);
+  const focusNewTask = useRef(false);
   const today = toDay(now);
-  const onDashboard = view === "Dashboard";
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -71,15 +70,37 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (focusNewTask.current) newTaskInput.current?.focus();
+    focusNewTask.current = false;
+  }, [view]);
+
   async function refresh() {
-    setTasks(await invoke("list_tasks"));
+    const [nextTasks, nextProjects] = await Promise.all([invoke("list_tasks"), invoke("list_projects")]);
+    setTasks(nextTasks);
+    setProjects(nextProjects);
   }
 
   useEffect(() => {
     refresh().catch((e) => setError(`Could not load your tasks. ${e}`));
   }, []);
 
-  /** Runs one change and reloads the list. Returns whether it worked. */
+  function go(next) {
+    setView(next);
+    setQuery("");
+    setError("");
+  }
+
+  function startNewTask() {
+    if (view === "Projects") {
+      focusNewTask.current = true;
+      go("My tasks");
+    } else {
+      newTaskInput.current?.focus();
+    }
+  }
+
+  /** Runs one change and reloads the lists. Returns whether it worked. */
   async function change(command, args, failure) {
     try {
       await invoke(command, args);
@@ -92,30 +113,17 @@ export default function App() {
     }
   }
 
-  async function addTask(event) {
-    event.preventDefault();
-    const title = draft.trim();
-    if (!title || saving) return;
-    // The dashboard form has no priority or date controls.
-    const details = onDashboard
-      ? { title, priority: 2, dueDate: null }
-      : { title, priority, dueDate: dueDate || null };
-    setSaving(true);
-    if (await change("add_task", details, "Could not save the task.")) {
-      setDraft("");
-      setPriority(2);
-      setDueDate("");
-      setQuery("");
-    }
-    setSaving(false);
-    newTaskInput.current?.focus();
+  async function addTask(details) {
+    const added = await change("add_task", { details }, "Could not save the task.");
+    if (added) setQuery("");
+    return added;
   }
 
   const toggleTask = (task) =>
     change("set_task_done", { id: task.id, done: !task.done }, "Could not update the task.");
 
   const updateTask = (task, details) =>
-    change("update_task", { id: task.id, ...details }, "Could not save the change.");
+    change("update_task", { id: task.id, details }, "Could not save the change.");
 
   async function deleteTask(task) {
     const deleted = await change("delete_task", { id: task.id }, "Could not delete the task.");
@@ -123,12 +131,25 @@ export default function App() {
     return deleted;
   }
 
+  async function addProject(name) {
+    const added = await change("add_project", { name }, "Could not add the project.");
+    if (added) setQuery("");
+    return added;
+  }
+
+  const renameProject = (project, name) =>
+    change("rename_project", { id: project.id, name }, "Could not rename the project.");
+
+  const deleteProject = (project) =>
+    change("delete_project", { id: project.id }, "Could not delete the project.");
+
   const all = tasks ?? [];
+  const project = projects.find((p) => p.id === view);
   const forToday = all.filter((t) => isForToday(t, today));
   const openToday = forToday.filter((t) => !t.done).length;
   const openTotal = all.filter((t) => !t.done).length;
   const search = query.trim().toLowerCase();
-  const visible = (onDashboard ? forToday : all).filter((t) => t.title.toLowerCase().includes(search));
+  const matches = (text) => text.toLowerCase().includes(search);
 
   const list = (items) => (
     <ul>
@@ -137,6 +158,8 @@ export default function App() {
           key={task.id}
           task={task}
           today={today}
+          projects={projects}
+          showProject={!project}
           onToggle={toggleTask}
           onUpdate={updateTask}
           onDelete={deleteTask}
@@ -145,58 +168,101 @@ export default function App() {
     </ul>
   );
 
-  const addForm = (
-    <form onSubmit={addTask}>
-      <input
-        ref={newTaskInput}
-        className="title-input"
-        aria-label="New task name"
-        placeholder={onDashboard ? "Add a task for today" : "Add a task"}
-        maxLength={500}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-      />
-      {!onDashboard && (
-        <TaskFields priority={priority} dueDate={dueDate} onPriority={setPriority} onDueDate={setDueDate} />
-      )}
-      <button className="secondary" type="submit" disabled={saving}>Add</button>
-    </form>
+  const noMatches = (items) =>
+    search && items.length === 0 && <div className="muted">No tasks match your search.</div>;
+
+  function dashboard() {
+    const visible = forToday.filter((t) => matches(t.title));
+    return (
+      <section className="card" aria-labelledby="focus-heading">
+        <div className="card-head">
+          <h2 id="focus-heading">Today's focus</h2>
+          <div className="muted">{forToday.length - openToday} of {forToday.length} done</div>
+        </div>
+        <AddTask simple inputRef={newTaskInput} placeholder="Add a task for today" onAdd={addTask} />
+        {list(visible)}
+        {noMatches(visible)}
+      </section>
+    );
+  }
+
+  function taskList() {
+    const visible = all.filter((t) => (!project || t.project_id === project.id) && matches(t.title));
+    return (
+      <section className="card" aria-label={project ? `Tasks in ${project.name}` : "All tasks"}>
+        <AddTask
+          key={view}
+          inputRef={newTaskInput}
+          placeholder={project ? "Add a task to this project" : "Add a task"}
+          projects={project ? [] : projects}
+          projectId={project?.id}
+          onAdd={addTask}
+        />
+        {groupTasks(visible, today).map(([name, group]) => (
+          <div key={name} className="group">
+            <h2>{name} <span className="muted count">{group.length}</span></h2>
+            {list(group)}
+          </div>
+        ))}
+        {noMatches(visible)}
+      </section>
+    );
+  }
+
+  function page() {
+    if (view === "Dashboard") return dashboard();
+    if (view === "Projects") {
+      return (
+        <ProjectsPage
+          projects={projects.filter((p) => matches(p.name))}
+          searching={Boolean(search)}
+          onAdd={addProject}
+          onOpen={(p) => go(p.id)}
+          onRename={renameProject}
+          onDelete={deleteProject}
+        />
+      );
+    }
+    return taskList();
+  }
+
+  function subtitle() {
+    if (!tasks) return null;
+    if (project) return <Progress project={project} />;
+    if (view === "Dashboard") return summaryText(forToday.length, openToday);
+    if (view === "Projects") return `${projects.length} ${projects.length === 1 ? "project" : "projects"}.`;
+    return `${openTotal} open ${openTotal === 1 ? "task" : "tasks"}.`;
+  }
+
+  const navButton = (id, name) => (
+    <button key={id} className="nav-item" aria-current={view === id ? "page" : undefined} onClick={() => go(id)}>
+      <span className="nav-name">{name}</span>
+    </button>
   );
 
-  const noMatches = search && visible.length === 0 && (
-    <div className="muted">No tasks match your search.</div>
-  );
+  const searchLabel = view === "Projects" ? "Search projects" : "Search tasks";
 
   return (
     <div className="app">
       <nav className="sidebar" aria-label="Main">
         <div className="app-name">My Dashboard</div>
-        <button className="primary" onClick={() => newTaskInput.current?.focus()}>
-          + New task
-        </button>
+        <button className="primary" onClick={startNewTask}>+ New task</button>
         <input
           className="search"
           type="search"
-          aria-label="Search tasks"
-          placeholder="Search tasks"
+          aria-label={searchLabel}
+          placeholder={searchLabel}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {VIEWS.map((name) => (
-          <button
-            key={name}
-            className="nav-item"
-            aria-current={view === name ? "page" : undefined}
-            onClick={() => setView(name)}
-          >
-            {name}
-          </button>
-        ))}
+        {VIEWS.map((name) => navButton(name, name))}
         {UPCOMING_VIEWS.map((name) => (
           <button key={name} className="nav-item" disabled>
             {name} <span className="soon">Soon</span>
           </button>
         ))}
+        {projects.length > 0 && <div className="nav-heading">Active projects</div>}
+        {projects.map((p) => navButton(p.id, p.name))}
         <button className="nav-item nav-bottom" disabled>
           Settings <span className="soon">Soon</span>
         </button>
@@ -204,16 +270,12 @@ export default function App() {
 
       <main>
         <header>
-          <div>
+          <div className="heading">
             <div className="muted">
               {now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
             </div>
-            <h1>{onDashboard ? `${greeting(now)}, ${OWNER_NAME}` : view}</h1>
-            <div className="muted">
-              {tasks && (onDashboard
-                ? summaryText(forToday.length, openToday)
-                : `${openTotal} open ${openTotal === 1 ? "task" : "tasks"}.`)}
-            </div>
+            <h1>{project ? project.name : view === "Dashboard" ? `${greeting(now)}, ${OWNER_NAME}` : view}</h1>
+            <div className="muted">{subtitle()}</div>
           </div>
           <button className="secondary" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
             {theme === "dark" ? "Switch to light" : "Switch to dark"}
@@ -222,28 +284,7 @@ export default function App() {
 
         {error && <div className="error" role="alert">{error}</div>}
 
-        {onDashboard ? (
-          <section className="card" aria-labelledby="focus-heading">
-            <div className="card-head">
-              <h2 id="focus-heading">Today's focus</h2>
-              <div className="muted">{forToday.length - openToday} of {forToday.length} done</div>
-            </div>
-            {addForm}
-            {list(visible)}
-            {noMatches}
-          </section>
-        ) : (
-          <section className="card" aria-label="All tasks">
-            {addForm}
-            {groupTasks(visible, today).map(([name, group]) => (
-              <div key={name} className="group">
-                <h2>{name} <span className="muted count">{group.length}</span></h2>
-                {list(group)}
-              </div>
-            ))}
-            {noMatches}
-          </section>
-        )}
+        {page()}
       </main>
     </div>
   );
