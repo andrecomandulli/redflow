@@ -165,6 +165,16 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              COMMIT;",
         )?;
     }
+    if version < 8 {
+        // Filled in by the next sync: events are copied from Google again each time.
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE events ADD COLUMN response TEXT;
+             ALTER TABLE events ADD COLUMN color TEXT NOT NULL DEFAULT '';
+             PRAGMA user_version = 8;
+             COMMIT;",
+        )?;
+    }
     Ok(())
 }
 

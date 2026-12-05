@@ -36,10 +36,13 @@ export default function WeekView({ start, events, tasks, calendars, now, today, 
     localStorage.setItem("secondTimeZone", next);
   }
 
+  // Like Google: an unanswered invitation is outlined instead of filled.
   function colors(event) {
-    const color = calendars.find((c) => c.id === event.calendar_id)?.color;
+    const color = event.color || calendars.find((c) => c.id === event.calendar_id)?.color;
     const text = textOn(color);
-    return text ? { background: color, color: text } : {};
+    if (!text) return {};
+    if (event.response === "needsAction") return { background: "var(--card)", color: "var(--text)", boxShadow: `inset 0 0 0 2px ${color}` };
+    return { background: color, color: text };
   }
 
   function addAt(e, day) {

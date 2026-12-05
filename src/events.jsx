@@ -140,13 +140,16 @@ export function EventRow({ event, day, calendars, onUpdate, onDelete }) {
   return (
     <li>
       <div className="row event">
-        <span className="event-dot" style={{ background: calendar?.color }} aria-hidden="true" />
+        <span className={event.response === "needsAction" ? "event-dot unanswered" : "event-dot"}
+          style={{ background: event.color || calendar?.color, color: event.color || calendar?.color }} aria-hidden="true" />
         <span className="event-time">{timeLabel(event, day)}</span>
         <span className="event-name">
           <span className="title">{name}</span>
           <span className="details">
             {event.location && <span>{event.location}</span>}
             <span>{calendar?.name}</span>
+            {event.response === "needsAction" && <span>Not answered</span>}
+            {event.response === "tentative" && <span>Maybe</span>}
           </span>
         </span>
         {event.can_edit ? (

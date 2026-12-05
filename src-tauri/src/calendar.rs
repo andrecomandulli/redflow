@@ -30,6 +30,10 @@ pub struct Event {
     pub repeats: bool,
     pub has_guests: bool,
     pub can_edit: bool,
+    /// The user's answer to an invitation: "needsAction", "tentative" or "accepted". None when not invited.
+    pub response: Option<String>,
+    /// The event's own color, or empty to use its calendar's.
+    pub color: String,
 }
 
 pub fn list_calendars(conn: &Connection) -> Result<Vec<Calendar>> {
@@ -54,7 +58,7 @@ pub fn list_calendars(conn: &Connection) -> Result<Vec<Calendar>> {
 pub fn list_events(conn: &Connection) -> Result<Vec<Event>> {
     let mut stmt = conn.prepare(
         "SELECT e.calendar_id, e.id, e.title, e.starts, e.ends, e.all_day, e.location,
-                e.link, e.etag, e.repeats, e.has_guests, e.can_edit
+                e.link, e.etag, e.repeats, e.has_guests, e.can_edit, e.response, e.color
          FROM events e JOIN calendars c ON c.id = e.calendar_id
          WHERE c.shown ORDER BY e.starts",
     )?;
@@ -72,6 +76,8 @@ pub fn list_events(conn: &Connection) -> Result<Vec<Event>> {
             repeats: row.get(9)?,
             has_guests: row.get(10)?,
             can_edit: row.get(11)?,
+            response: row.get(12)?,
+            color: row.get(13)?,
         })
     })?;
     rows.collect()
@@ -111,8 +117,8 @@ pub fn replace_events(conn: &Connection, calendar_id: &str, events: &[Event]) ->
 pub fn save_event(conn: &Connection, e: &Event) -> Result<()> {
     conn.execute(
         "INSERT OR REPLACE INTO events (calendar_id, id, title, starts, ends, all_day, location,
-             link, etag, repeats, has_guests, can_edit)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             link, etag, repeats, has_guests, can_edit, response, color)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             e.calendar_id,
             e.id,
@@ -125,7 +131,9 @@ pub fn save_event(conn: &Connection, e: &Event) -> Result<()> {
             e.etag,
             e.repeats,
             e.has_guests,
-            e.can_edit
+            e.can_edit,
+            e.response,
+            e.color
         ],
     )?;
     Ok(())
@@ -203,6 +211,8 @@ mod tests {
             repeats: false,
             has_guests: false,
             can_edit: true,
+            response: None,
+            color: String::new(),
         }
     }
 

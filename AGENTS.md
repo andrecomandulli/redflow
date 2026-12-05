@@ -24,7 +24,7 @@ Instructions for AI agents working on this project.
 - Google Calendar: view, add, edit and delete events, on the Calendar page and in Today's events on the dashboard. Red's real account is connected. Setup steps are in `docs/google-calendar-setup.md`.
 - The Calendar page opens as a week (Sunday to Saturday) with an hour grid; a list is one click away, and searching always shows a list. Clicking an event or task opens it in a window, and clicking an empty slot adds an event. An optional second time zone shows beside the local hours. The chosen view and time zone are kept in `localStorage`.
 - The calendar also shows each repeating task's later dates, up to a year ahead, as dashed "↻" items. They are not tasks of their own: clicking one opens the real task. `withRepeats` in `src/calendar.js` must follow the same rules as `next_due` in `db.rs`.
-- Event colors are the calendar's color. Single-event colors and unanswered invitations are not shown as in Google: that needs new columns.
+- An event uses its own Google color when it has one (Google's named colors, mapped in `event_color` in `google.rs`), else its calendar's. Unanswered invitations are outlined, as in Google, and say "Not answered"; "Maybe" answers say so. Answering happens in Google ("Open in Google").
 - Google holds the original events. The database keeps a copy (31 days back, 366 ahead) for offline viewing. It is refreshed at start, every 5 minutes and when the app gets focus. Changing events needs the internet.
 - Editing or deleting a repeating event affects only that day. Guests are not emailed. Events Red can't change show "Open in Google".
 - Settings holds the Google Calendar connection and Backups.
@@ -206,3 +206,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Redflow logo: the Bleed R on crimson | Red's choice; replaced a tick icon Red disliked |
 | 2026-12-04 | Daily local backups, 14 kept, with restore | Red's choice; protects against mistakes and damaged files |
 | 2026-12-04 | Weekly chart: one red bar series, no chart library | Red's choice; keeps dependencies few |
+| 2026-12-04 | Events keep Google colors and invitation answers | Red asked for a view closer to Google Calendar |

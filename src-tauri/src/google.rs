@@ -499,12 +499,30 @@ fn read_calendar(item: &Value) -> Option<Calendar> {
     })
 }
 
+/// Google Calendar's event colors, by the number the API uses for each.
+fn event_color(id: &str) -> &'static str {
+    match id {
+        "1" => "#7986cb", // Lavender
+        "2" => "#33b679", // Sage
+        "3" => "#8e24aa", // Grape
+        "4" => "#e67c73", // Flamingo
+        "5" => "#f6bf26", // Banana
+        "6" => "#f4511e", // Tangerine
+        "7" => "#039be5", // Peacock
+        "8" => "#616161", // Graphite
+        "9" => "#3f51b5", // Blueberry
+        "10" => "#0b8043", // Basil
+        "11" => "#d50000", // Tomato
+        _ => "",
+    }
+}
+
 /// Turns Google's event into ours. Skips cancelled events and declined invitations.
 fn read_event(calendar: &Calendar, item: &Value) -> Option<Event> {
     let guests = item["attendees"].as_array();
-    let declined = guests.is_some_and(|guests| {
-        guests.iter().any(|g| g["self"] == true && g["responseStatus"] == "declined")
-    });
+    let me = guests.and_then(|guests| guests.iter().find(|g| g["self"] == true));
+    let response = me.and_then(|g| g["responseStatus"].as_str());
+    let declined = response == Some("declined");
     if item["status"] == "cancelled" || declined {
         return None;
     }
@@ -528,6 +546,9 @@ fn read_event(calendar: &Calendar, item: &Value) -> Option<Event> {
         repeats: item["recurringEventId"].is_string(),
         has_guests: guests.is_some_and(|guests| !guests.is_empty()),
         can_edit: calendar.can_edit && is_normal && is_mine,
+        // The organizer's own event is no invitation, whatever the guest list says.
+        response: if item["organizer"]["self"] == true { None } else { response.map(Into::into) },
+        color: event_color(item["colorId"].as_str().unwrap_or("")).into(),
     })
 }
 
@@ -581,6 +602,17 @@ mod tests {
         invited["attendees"] = json!([{ "self": true, "responseStatus": "declined" }]);
         assert!(read_event(&calendar(), &invited).is_none());
         assert!(read_event(&calendar(), &json!({ "id": "3", "status": "cancelled" })).is_none());
+
+        invited["attendees"] = json!([{ "email": "boss@example.com" }, { "self": true, "responseStatus": "needsAction" }]);
+        invited["colorId"] = json!("11");
+        let event = read_event(&calendar(), &invited).unwrap();
+        assert_eq!((event.response.as_deref(), event.color.as_str()), (Some("needsAction"), "#d50000"));
+
+        let mut own = timed.clone();
+        own["attendees"] = json!([{ "self": true, "responseStatus": "needsAction", "organizer": true }]);
+        own["colorId"] = json!("99");
+        let event = read_event(&calendar(), &own).unwrap();
+        assert_eq!((event.response, event.color.as_str()), (None, ""));
     }
 
     #[test]
