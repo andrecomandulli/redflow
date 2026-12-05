@@ -1,11 +1,16 @@
 import { useState } from "react";
+import Checklist from "./Checklist";
 import { dueLabel } from "./dates";
 import { ConfirmDelete, RowButtons, useRowMode } from "./rows";
 import TaskFields, { EMPTY_TASK, PRIORITIES } from "./TaskFields";
 
-export default function TaskRow({ task, today, projects, showProject, notes, onOpenNote, onToggle, onUpdate, onDelete }) {
+export default function TaskRow({
+  task, today, projects, showProject, notes, steps = [], stepActions, onOpenNote, onToggle, onUpdate, onDelete,
+}) {
   const row = useRowMode();
   const [values, setValues] = useState(EMPTY_TASK);
+  const [showSteps, setShowSteps] = useState(false);
+  const stepsDone = steps.filter((s) => s.done).length;
 
   function startEdit() {
     setValues({
@@ -79,6 +84,13 @@ export default function TaskRow({ task, today, projects, showProject, notes, onO
         <span className={task.priority === 1 && !task.done ? "priority high" : "priority"}>
           {PRIORITIES[task.priority]}
         </span>
+        {stepActions && (
+          <button className="quiet" aria-expanded={showSteps}
+            aria-label={steps.length ? `Checklist for ${task.title}, ${stepsDone} of ${steps.length} done` : `Add a checklist to ${task.title}`}
+            onClick={() => setShowSteps(!showSteps)}>
+            {steps.length ? `${stepsDone}/${steps.length}` : "Checklist"}
+          </button>
+        )}
         {notes.length > 0 && (
           <button className="quiet" aria-label={`Open note for ${task.title}`} onClick={() => onOpenNote(notes[0].id)}>
             Note
@@ -86,6 +98,7 @@ export default function TaskRow({ task, today, projects, showProject, notes, onO
         )}
         <RowButtons row={row} name={task.title} onEdit={startEdit} />
       </div>
+      {showSteps && stepActions && <Checklist task={task} steps={steps} {...stepActions} />}
     </li>
   );
 }

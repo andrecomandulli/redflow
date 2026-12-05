@@ -185,6 +185,21 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              COMMIT;",
         )?;
     }
+    if version < 10 {
+        // A checklist inside a task. Deleting the task deletes its steps.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE task_steps (
+                 id      INTEGER PRIMARY KEY,
+                 task_id INTEGER NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+                 text    TEXT NOT NULL,
+                 done    INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE INDEX task_steps_by_task ON task_steps (task_id);
+             PRAGMA user_version = 10;
+             COMMIT;",
+        )?;
+    }
     Ok(())
 }
 
@@ -216,6 +231,44 @@ pub fn list(conn: &Connection) -> Result<Vec<Task>> {
         })
     })?;
     rows.collect()
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Step {
+    pub id: i64,
+    pub task_id: i64,
+    pub text: String,
+    pub done: bool,
+}
+
+/// Every step of every task, in the order they were added.
+pub fn list_steps(conn: &Connection) -> Result<Vec<Step>> {
+    let mut stmt = conn.prepare("SELECT id, task_id, text, done FROM task_steps ORDER BY task_id, id")?;
+    let rows = stmt.query_map([], |row| {
+        Ok(Step { id: row.get(0)?, task_id: row.get(1)?, text: row.get(2)?, done: row.get(3)? })
+    })?;
+    rows.collect()
+}
+
+/// Returns false when no task has that id.
+pub fn add_step(conn: &Connection, task_id: i64, text: &str) -> Result<bool> {
+    let changed = conn.execute(
+        "INSERT INTO task_steps (task_id, text) SELECT id, ?2 FROM tasks WHERE id = ?1",
+        params![task_id, text],
+    )?;
+    Ok(changed == 1)
+}
+
+/// Returns false when no step has that id.
+pub fn set_step_done(conn: &Connection, id: i64, done: bool) -> Result<bool> {
+    let changed = conn.execute("UPDATE task_steps SET done = ?2 WHERE id = ?1", params![id, done])?;
+    Ok(changed == 1)
+}
+
+/// Returns false when no step has that id.
+pub fn delete_step(conn: &Connection, id: i64) -> Result<bool> {
+    let changed = conn.execute("DELETE FROM task_steps WHERE id = ?1", params![id])?;
+    Ok(changed == 1)
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -303,6 +356,8 @@ fn set_done_on(conn: &Connection, id: i64, done: bool, due: Option<&str>, today:
                     params![id],
                 )?;
                 tx.execute("UPDATE tasks SET due_date = ?2 WHERE id = ?1", params![id, next])?;
+                // The checklist starts over for the next time.
+                tx.execute("UPDATE task_steps SET done = 0 WHERE task_id = ?1", params![id])?;
                 tx.commit()?;
             }
             return Ok(true);
@@ -432,6 +487,31 @@ mod tests {
 
     fn titles(conn: &Connection) -> Vec<String> {
         list(conn).unwrap().into_iter().map(|t| t.title).collect()
+    }
+
+    #[test]
+    fn checklists_belong_to_a_task_and_start_over_when_it_repeats() {
+        let conn = test_db();
+        add(&conn, &repeating("Clean", "weekly", "2026-12-04")).unwrap();
+        add(&conn, &details("Other", 2, None, None)).unwrap();
+        let ids: Vec<i64> = list(&conn).unwrap().iter().map(|t| t.id).collect();
+        let (clean, other) = (ids[0], ids[1]);
+        assert!(add_step(&conn, clean, "Kitchen").unwrap());
+        assert!(add_step(&conn, clean, "Bathroom").unwrap());
+        assert!(add_step(&conn, other, "Only step").unwrap());
+        assert!(!add_step(&conn, 999, "Nowhere").unwrap());
+        let steps = list_steps(&conn).unwrap();
+        assert_eq!(steps.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), ["Kitchen", "Bathroom", "Only step"]);
+
+        assert!(set_step_done(&conn, steps[0].id, true).unwrap());
+        assert!(list_steps(&conn).unwrap()[0].done);
+        set_done_on(&conn, clean, true, Some("2026-12-04"), "2026-12-04").unwrap();
+        assert!(list_steps(&conn).unwrap().iter().all(|s| !s.done));
+
+        assert!(delete_step(&conn, steps[1].id).unwrap());
+        assert!(!delete_step(&conn, steps[1].id).unwrap());
+        delete(&conn, other).unwrap();
+        assert_eq!(list_steps(&conn).unwrap().iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), ["Kitchen"]);
     }
 
     #[test]

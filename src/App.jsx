@@ -66,6 +66,8 @@ export default function App() {
   const [notes, setNotes] = useState([]);
   // Finished tasks per day, this week and last.
   const [counts, setCounts] = useState([]);
+  // The checklist steps of every task.
+  const [steps, setSteps] = useState([]);
   // The open note: null, or { key, id }. `id` is null until a new note is saved.
   const [openNote, setOpenNote] = useState(null);
   const noteKey = useRef(0);
@@ -108,12 +110,14 @@ export default function App() {
 
   async function refresh() {
     const start = weekStart(toDay(new Date()));
-    const [nextTasks, nextProjects, nextNotes, nextCounts] = await Promise.all([
+    const [nextTasks, nextProjects, nextNotes, nextCounts, nextSteps] = await Promise.all([
       invoke("list_tasks"),
       invoke("list_projects"),
       invoke("list_notes"),
       invoke("completed_per_day", { from: addDays(start, -7), to: addDays(start, 6) }),
+      invoke("list_steps"),
     ]);
+    setSteps(nextSteps);
     setCounts(nextCounts);
     setTasks(nextTasks);
     setProjects(nextProjects);
@@ -211,6 +215,12 @@ export default function App() {
   const archiveProject = (project, archived) =>
     change("set_project_archived", { id: project.id, archived }, "Could not archive the project.");
 
+  const stepActions = {
+    onAdd: (task, text) => change("add_step", { taskId: task.id, text }, "Could not add the step."),
+    onToggle: (step) => change("set_step_done", { id: step.id, done: !step.done }, "Could not update the step."),
+    onDelete: (step) => change("delete_step", { id: step.id }, "Could not remove the step."),
+  };
+
   const deleteProject = (project) =>
     change("delete_project", { id: project.id }, "Could not delete the project.");
 
@@ -233,6 +243,8 @@ export default function App() {
           projects={projects}
           showProject={!project}
           notes={notes.filter((n) => n.task_id === task.id)}
+          steps={steps.filter((s) => s.task_id === task.id)}
+          stepActions={stepActions}
           onOpenNote={goToNote}
           onToggle={toggleTask}
           onUpdate={updateTask}
@@ -290,7 +302,7 @@ export default function App() {
     );
   }
 
-  const found = search ? searchAll(search, { tasks: all, projects, notes, events: calendar.events }) : null;
+  const found = search ? searchAll(search, { tasks: all, steps, projects, notes, events: calendar.events }) : null;
 
   function page() {
     if (found) {

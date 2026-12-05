@@ -127,6 +127,34 @@ fn set_task_done(db: State<Db>, id: i64, done: bool, due: Option<String>) -> Res
 }
 
 #[tauri::command]
+fn list_steps(db: State<Db>) -> Result<Vec<db::Step>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::list_steps(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn add_step(db: State<Db>, task_id: i64, text: String) -> Result<(), String> {
+    let text = match text.trim() {
+        "" => return Err("A step needs some text.".into()),
+        text => text.to_string(),
+    };
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(db::add_step(&conn, task_id, &text))
+}
+
+#[tauri::command]
+fn set_step_done(db: State<Db>, id: i64, done: bool) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(db::set_step_done(&conn, id, done))
+}
+
+#[tauri::command]
+fn delete_step(db: State<Db>, id: i64) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(db::delete_step(&conn, id))
+}
+
+#[tauri::command]
 fn completed_per_day(db: State<Db>, from: String, to: String) -> Result<Vec<db::DayCount>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::completed_per_day(&conn, &from, &to).map_err(|e| e.to_string())
@@ -446,6 +474,10 @@ pub fn run() {
             set_task_done,
             delete_task,
             completed_per_day,
+            list_steps,
+            add_step,
+            set_step_done,
+            delete_step,
             list_projects,
             add_project,
             rename_project,

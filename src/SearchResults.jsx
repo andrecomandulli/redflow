@@ -8,9 +8,10 @@ const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 export const matchesAny = (search, ...texts) => texts.some((text) => (text ?? "").toLowerCase().includes(search));
 
 /** Everything that matches the search box: tasks, projects, notes and calendar events. */
-export function searchAll(search, { tasks, projects, notes, events }) {
+export function searchAll(search, { tasks, steps, projects, notes, events }) {
+  const stepMatches = new Set(steps.filter((s) => matchesAny(search, s.text)).map((s) => s.task_id));
   return {
-    tasks: tasks.filter((t) => matchesAny(search, t.title)),
+    tasks: tasks.filter((t) => matchesAny(search, t.title) || stepMatches.has(t.id)),
     projects: projects.filter((p) => matchesAny(search, p.name)),
     notes: notes.filter((n) => matchesAny(search, n.title, n.body, n.link_name)),
     events: events.filter((e) => matchesAny(search, e.title, e.location)),
