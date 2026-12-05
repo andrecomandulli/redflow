@@ -1,4 +1,7 @@
+mod calendar;
 mod db;
+mod google;
+mod google_commands;
 mod notes;
 mod sticky;
 mod tray;
@@ -10,6 +13,17 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
 
 struct Db(Mutex<Connection>);
+
+/// Runs one database step. The lock is released before any window work, because
+/// window events also use the database and would otherwise wait forever.
+fn with_db<T>(
+    app: &AppHandle,
+    step: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T>,
+) -> Result<T, String> {
+    let db = app.state::<Db>();
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    step(&conn).map_err(|e| e.to_string())
+}
 
 fn clean_name(name: &str) -> Result<String, String> {
     match name.trim() {
@@ -170,12 +184,14 @@ pub fn run() {
     tauri::Builder::default()
         // Opening the app again shows the running copy instead of starting a second one.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_window(app)))
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let conn = Connection::open(dir.join("tasks.db"))?;
             db::migrate(&conn)?;
             app.manage(Db(Mutex::new(conn)));
+            app.manage(google::Google::new(&app.config().identifier));
             tray::create(app)?;
             sticky::restore(app.handle());
             Ok(())
@@ -206,7 +222,17 @@ pub fn run() {
             set_note_color,
             open_sticky,
             close_sticky,
-            set_sticky_on_top
+            set_sticky_on_top,
+            google_commands::google_status,
+            google_commands::google_start_sign_in,
+            google_commands::google_finish_sign_in,
+            google_commands::google_cancel_sign_in,
+            google_commands::google_disconnect,
+            google_commands::google_sync,
+            google_commands::set_calendar_shown,
+            google_commands::add_event,
+            google_commands::update_event,
+            google_commands::delete_event
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

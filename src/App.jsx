@@ -2,15 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import AddTask from "./AddTask";
+import CalendarPage, { TodayEvents } from "./CalendarPage";
 import { toDay } from "./dates";
 import NotesPage, { NoteList } from "./NotesPage";
 import ProjectsPage, { Progress } from "./ProjectsPage";
+import SettingsPage from "./SettingsPage";
 import SummaryCards from "./SummaryCards";
 import TaskRow from "./TaskRow";
+import { useCalendar } from "./useCalendar";
 import "./App.css";
 
 const OWNER_NAME = "Red";
-const VIEWS = ["Dashboard", "My tasks", "Projects", "Notes"];
+const VIEWS = ["Dashboard", "My tasks", "Calendar", "Projects", "Notes"];
 
 function initialTheme() {
   const saved = localStorage.getItem("theme");
@@ -50,7 +53,7 @@ function groupTasks(tasks, today) {
 
 export default function App() {
   const [theme, setTheme] = useState(initialTheme);
-  // Either one of VIEWS, or a project's id while that project is open.
+  // One of VIEWS, "Settings", or a project's id while that project is open.
   const [view, setView] = useState("Dashboard");
   const [now, setNow] = useState(() => new Date());
   const [tasks, setTasks] = useState(null);
@@ -63,6 +66,7 @@ export default function App() {
   const [error, setError] = useState("");
   const newTaskInput = useRef(null);
   const focusNewTask = useRef(false);
+  const calendar = useCalendar(setError);
   const today = toDay(now);
 
   useEffect(() => {
@@ -131,11 +135,12 @@ export default function App() {
   }
 
   function startNewTask() {
-    if (view === "Projects" || view === "Notes") {
+    // Pages without a new task form lead to My tasks.
+    if (newTaskInput.current) {
+      newTaskInput.current.focus();
+    } else {
       focusNewTask.current = true;
       go("My tasks");
-    } else {
-      newTaskInput.current?.focus();
     }
   }
 
@@ -271,6 +276,19 @@ export default function App() {
         />
       );
     }
+    if (view === "Settings") return <SettingsPage calendar={calendar} />;
+    if (view === "Calendar") {
+      return (
+        <CalendarPage
+          calendar={calendar}
+          tasks={all}
+          today={today}
+          search={search}
+          renderTasks={list}
+          onOpenSettings={() => go("Settings")}
+        />
+      );
+    }
     if (view === "Notes") {
       return (
         <NotesPage
@@ -294,6 +312,8 @@ export default function App() {
     if (project) return <Progress project={project} />;
     if (view === "Dashboard") return summaryText(forToday.length, openToday);
     if (view === "Projects") return `${projects.length} ${projects.length === 1 ? "project" : "projects"}.`;
+    if (view === "Calendar") return "Events, and tasks with a due date.";
+    if (view === "Settings") return null;
     if (view === "Notes") return `${notes.length} ${notes.length === 1 ? "note" : "notes"}.`;
     return `${openTotal} open ${openTotal === 1 ? "task" : "tasks"}.`;
   }
@@ -304,7 +324,7 @@ export default function App() {
     </button>
   );
 
-  const searchLabel = `Search ${view === "Projects" || view === "Notes" ? view.toLowerCase() : "tasks"}`;
+  const searchLabel = `Search ${["Calendar", "Projects", "Notes"].includes(view) ? view.toLowerCase() : "tasks"}`;
 
   return (
     <div className="app">
@@ -322,9 +342,7 @@ export default function App() {
         {VIEWS.map((name) => navButton(name, name))}
         {projects.length > 0 && <div className="nav-heading">Active projects</div>}
         {projects.map((p) => navButton(p.id, p.name))}
-        <button className="nav-item nav-bottom" disabled>
-          Settings <span className="soon">Soon</span>
-        </button>
+        <div className="nav-bottom">{navButton("Settings", "Settings")}</div>
       </nav>
 
       <main>
@@ -344,6 +362,7 @@ export default function App() {
         {error && <div className="error" role="alert">{error}</div>}
 
         {view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} />}
+        {view === "Dashboard" && <TodayEvents calendar={calendar} today={today} />}
         {page()}
       </main>
     </div>

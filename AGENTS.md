@@ -10,9 +10,9 @@ Instructions for AI agents working on this project.
 
 ### Where things stand (2026-12-04)
 
-- Project folder: `C:UsersandreProjects	ask-dashboard`. This copy of AGENTS.md is the current one.
+- Project folder: `C:\Users\andre\Projects\task-dashboard`. This copy of AGENTS.md is the current one.
 - Red approved the first-screen mockup: https://claude.ai/artifact/2L9EFSdbtYHE1fquHfUnMz
-- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, summary cards, notes with text formatting, and sticky notes.
+- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, summary cards, notes with text formatting, sticky notes, and Google Calendar.
 - Closing the window hides the app in the system tray. Quit is in the tray menu.
 - Deleting a project keeps its tasks, without a project. Project names must be different from each other.
 - The sidebar lists every project. There is no way to archive a finished one yet.
@@ -20,7 +20,10 @@ Instructions for AI agents working on this project.
 - Notes save automatically half a second after typing stops, and when the note closes or the app loses focus. A note can link to one project or one task. Deleting that project or task keeps the note.
 - A note can be popped out as a sticky: a small window with its own color, pin, place and size, reopened when the app starts. While it is out, it can only be edited there, so two copies never overwrite each other.
 - Formatted text is saved as editor JSON in `content`. `body` holds the same text without formatting, for search.
-- Settings appears in the sidebar as "Soon".
+- Google Calendar: view, add, edit and delete events, on the Calendar page and in Today's events on the dashboard. Tested only against a pretend Google server so far; Red still has to connect a real account with `docs/google-calendar-setup.md`.
+- Google holds the original events. The database keeps a copy (31 days back, 366 ahead) for offline viewing. It is refreshed at start, every 5 minutes and when the app gets focus. Changing events needs the internet.
+- Editing or deleting a repeating event affects only that day. Guests are not emailed. Events Red can't change show "Open in Google".
+- Settings holds the Google Calendar connection.
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
 - Git is set up locally. A private GitHub repository for off-computer backup is still only a suggestion.
@@ -48,7 +51,7 @@ These describe the intended scope. Details are not final.
 
 A native desktop app on Red's computer: its own window, opened like any other app, not a browser tab.
 
-- No cloud hosting. Keep data on this computer.
+- No cloud hosting. Keep data on this computer. Google Calendar is the one exception, and it is optional.
 - Work without an internet connection.
 
 ## Tech stack
@@ -58,6 +61,7 @@ A native desktop app on Red's computer: its own window, opened like any other ap
 - **Screens:** React with JavaScript and plain CSS, built with Vite
 - **Note formatting:** TipTap (free, MIT license, works offline)
 - **Database access:** Rust, using the `rusqlite` library
+- **Google Calendar:** Rust, using `ureq` (web requests), `keyring` (the computer's password store), `sha2`, `base64` and `getrandom` (secure sign-in), and Tauri's opener plugin (opens the browser)
 
 Ask Red before adding frameworks, services or other major dependencies. Prefer few dependencies, free tools and data that can be exported and backed up.
 
@@ -95,7 +99,7 @@ Inspired by a screenshot Red shared (an app called Cadence). Use it for ideas; d
 
 Summary cards, the weekly chart, project progress and daily planning come later.
 
-The screenshot also shows inbox, calendar, areas, habits and streaks, which are not in scope unless Red asks.
+The screenshot also shows inbox, areas, habits and streaks, which are not in scope unless Red asks.
 
 ## Working rules
 
@@ -105,6 +109,7 @@ The screenshot also shows inbox, calendar, areas, habits and streaks, which are 
 - Ask before adding features, dependencies or paid services.
 - Ask before deleting data or changing how it is stored.
 - Never commit passwords, API keys or tokens. Never hard-code them.
+- The Google client ID, secret and sign-in belong only in the computer's password store. Red types them into the app, never into a chat.
 - Test a change before calling it done. If you could not test it, say so.
 - Keep this file current when a decision is made or a command is added.
 
@@ -136,19 +141,26 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - `src/useNote.js`: loading and automatic saving, shared by the main editor and stickies
 - `src/TextEditor.jsx`: the formatting buttons and text box
 - `src/StickyNote.jsx` and `src-tauri/src/sticky.rs`: what a sticky shows, and its window. Sticky colors are listed in `StickyNote.jsx`, `notes.rs` and `App.css`.
-- `src/rows.jsx`: edit and delete steps shared by tasks and projects
+- `src/rows.jsx`: edit and delete steps shared by tasks, projects and events
+- `src/CalendarPage.jsx` and `src/events.jsx`: the Calendar page and Today's events, and one event with its form
+- `src/useCalendar.js` and `src/calendar.js`: when to sync, and event dates and times
+- `src/SettingsPage.jsx`: connecting Google and choosing calendars
+- `src-tauri/src/google.rs` and `google_commands.rs`: sign-in and talking to Google, and the commands the screen calls
+- `src-tauri/src/calendar.rs`: the local copy of calendars and events, and its tests
 - `src-tauri/src/notes.rs`: note storage and its tests
 - `src-tauri/src/tray.rs`: the tray icon and its menu
 - `src-tauri/src/db.rs`: storage and its tests. To change the layout, add a step to `migrate`; never edit an old step.
 - `src-tauri/src/lib.rs`: the commands the screen can call
-- Red's tasks: `%APPDATA%com.taskdashboard.desktop	asks.db`, outside the project. Changing `identifier` in `tauri.conf.json` makes the app look in a different folder.
-- To test without touching Red's tasks, run with another identifier: `npm run tauri dev -- --config <file>`, where the file contains `{"identifier":"com.taskdashboard.test"}`.
+- Red's tasks: `%APPDATA%\com.taskdashboard.desktop\tasks.db`, outside the project. Changing `identifier` in `tauri.conf.json` makes the app look in a different folder.
+- To test without touching Red's tasks, run with another identifier: `npm run tauri dev -- --config <file>`, where the file contains `{"identifier":"com.taskdashboard.test"}`. This also keeps the Google sign-in separate.
+- To test the calendar without a Google account, set `GOOGLE_TEST_URL` to a pretend server's address. Only development builds read it.
 
 ## Open decisions
 
 - [ ] How Mac builds are made and whether to pay for Apple signing
 - [ ] How to back up and export data
-- [ ] Integrations (for example Trello or a calendar)
+- [ ] Other integrations (for example Trello)
+- [ ] If the app is shared: whether each person sets up their own Google project
 - [ ] Which productivity measures to track
 
 ## Decision log
@@ -173,3 +185,5 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Added notes, saved automatically | Nothing typed should be lost |
 | 2026-12-04 | Sticky notes stay on top unless unpinned | Red's choice |
 | 2026-12-04 | TipTap for text formatting | Red approved the add-on |
+| 2026-12-04 | Google Calendar: show and change events | Red's choice |
+| 2026-12-04 | Red's own Google Cloud project, sign-in kept in the password store | Free, and no secrets in the project |

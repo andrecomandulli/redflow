@@ -111,6 +111,38 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              COMMIT;",
         )?;
     }
+    if version < 6 {
+        // A copy of Google Calendar. Google stays the original.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE calendars (
+                 id         TEXT PRIMARY KEY,
+                 name       TEXT NOT NULL,
+                 color      TEXT NOT NULL,
+                 can_edit   INTEGER NOT NULL,
+                 is_primary INTEGER NOT NULL,
+                 shown      INTEGER NOT NULL
+             );
+             CREATE TABLE events (
+                 calendar_id TEXT NOT NULL REFERENCES calendars (id) ON DELETE CASCADE,
+                 id          TEXT NOT NULL,
+                 title       TEXT NOT NULL,
+                 starts      TEXT NOT NULL,
+                 ends        TEXT NOT NULL,
+                 all_day     INTEGER NOT NULL,
+                 location    TEXT NOT NULL,
+                 link        TEXT NOT NULL,
+                 etag        TEXT NOT NULL,
+                 repeats     INTEGER NOT NULL,
+                 has_guests  INTEGER NOT NULL,
+                 can_edit    INTEGER NOT NULL,
+                 PRIMARY KEY (calendar_id, id)
+             );
+             PRAGMA user_version = 6;
+             COMMIT;",
+        )?;
+    }
     Ok(())
 }
 

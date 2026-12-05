@@ -1,6 +1,6 @@
 //! Sticky notes: each one is a small window of its own, labelled `note-<id>`.
 
-use crate::{Db, notes};
+use crate::{notes, with_db};
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, WindowEvent,
@@ -17,17 +17,6 @@ fn label(id: i64) -> String {
 
 fn note_id(label: &str) -> Option<i64> {
     label.strip_prefix("note-")?.parse().ok()
-}
-
-/// Runs one database step. The lock is released before any window work, because
-/// window events also use the database and would otherwise wait forever.
-fn with_db<T>(
-    app: &AppHandle,
-    step: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T>,
-) -> Result<T, String> {
-    let db = app.state::<Db>();
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    step(&conn).map_err(|e| e.to_string())
 }
 
 /// True when the top bar of a window placed here could be reached with the mouse.
