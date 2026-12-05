@@ -195,6 +195,23 @@ pub fn list(conn: &Connection) -> Result<Vec<Task>> {
     rows.collect()
 }
 
+#[derive(Debug, Serialize, PartialEq)]
+pub struct DayCount {
+    pub day: String,
+    pub count: i64,
+}
+
+/// How many tasks were finished on each local day from `from` to `to`. Days with none are left out.
+pub fn completed_per_day(conn: &Connection, from: &str, to: &str) -> Result<Vec<DayCount>> {
+    let mut stmt = conn.prepare(
+        "SELECT date(completed_at, 'localtime') AS day, count(*) FROM tasks
+         WHERE completed_at IS NOT NULL AND day BETWEEN ?1 AND ?2
+         GROUP BY day ORDER BY day",
+    )?;
+    let rows = stmt.query_map(params![from, to], |row| Ok(DayCount { day: row.get(0)?, count: row.get(1)? }))?;
+    rows.collect()
+}
+
 /// True for a real calendar day written as YYYY-MM-DD.
 pub fn is_valid_day(conn: &Connection, day: &str) -> Result<bool> {
     conn.query_row("SELECT date(?1) IS ?1", params![day], |row| row.get(0))
@@ -478,6 +495,23 @@ mod tests {
         update(&conn, 1, &repeating("Pay rent", "monthly", "2027-03-05")).unwrap();
         set_done_on(&conn, 1, true, Some("2027-03-05"), "2027-03-05").unwrap();
         assert_eq!(due(&conn).as_deref(), Some("2027-04-05"));
+    }
+
+    #[test]
+    fn finished_tasks_are_counted_by_local_day() {
+        let conn = test_db();
+        for (title, done) in [("a", Some("2026-12-01 10:00:00")), ("b", Some("2026-12-01 15:00:00")),
+                              ("c", Some("2026-12-03 09:00:00")), ("d", Some("2026-11-20 09:00:00")), ("e", None)] {
+            conn.execute(
+                "INSERT INTO tasks (title, completed_at) VALUES (?1, datetime(?2, 'utc'))",
+                params![title, done],
+            )
+            .unwrap();
+        }
+        let counts = completed_per_day(&conn, "2026-11-29", "2026-12-05").unwrap();
+        let expected = [("2026-12-01", 2), ("2026-12-03", 1)]
+            .map(|(day, count)| DayCount { day: day.into(), count });
+        assert_eq!(counts, expected);
     }
 
     #[test]

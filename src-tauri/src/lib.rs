@@ -106,6 +106,12 @@ fn set_task_done(db: State<Db>, id: i64, done: bool, due: Option<String>) -> Res
 }
 
 #[tauri::command]
+fn completed_per_day(db: State<Db>, from: String, to: String) -> Result<Vec<db::DayCount>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::completed_per_day(&conn, &from, &to).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn delete_task(db: State<Db>, id: i64) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     require_found(db::delete(&conn, id))
@@ -269,6 +275,7 @@ pub fn run() {
             update_task,
             set_task_done,
             delete_task,
+            completed_per_day,
             list_projects,
             add_project,
             rename_project,

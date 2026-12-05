@@ -179,6 +179,18 @@ progress::-moz-progress-bar { background: var(--accent); }
 .summary dt { color: var(--muted); }
 .summary dd { margin: 4px 0 0; font-size: 26px; font-weight: 600; }
 
+.summary .summary-note { margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); }
+
+.week-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding-top: 30px; }
+.week-chart-day { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.week-chart-plot { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; height: var(--chart); border-bottom: 1px solid var(--line); }
+.week-chart-bar { width: min(28px, 60%); border-radius: 4px 4px 0 0; background: var(--accent); }
+.week-chart-value { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.week-chart-tip { position: absolute; bottom: calc(100% + 4px); z-index: 1; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); box-shadow: 0 2px 8px rgb(0 0 0 / 12%); font-size: 12px; white-space: nowrap; }
+.week-chart-label { font-size: 12px; color: var(--muted); }
+.week-chart-label.today { color: var(--text); font-weight: 600; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 form { display: flex; flex-wrap: wrap; gap: 8px; }
 form input, form select { padding: 0 12px; background: var(--bg); }

@@ -16,7 +16,8 @@ Instructions for AI agents working on this project.
 - Closing the window hides the app in the system tray. Quit is in the tray menu.
 - Deleting a project keeps its tasks, without a project. Project names must be different from each other.
 - The sidebar lists every project. There is no way to archive a finished one yet.
-- Summary cards: Active (all unfinished), Completed today, Overdue, Upcoming (due after today). The weekly completion card is waiting for the weekly chart.
+- Summary cards: Active (all unfinished), Completed today, Overdue, Upcoming (due after today), Done this week (with last week's total).
+- The dashboard ends with "Finished this week": bars of tasks finished each day, Sunday to Saturday, with a hover label and a hidden table for screen readers. Each finish of a repeating task counts.
 - Notes save automatically half a second after typing stops, and when the note closes or the app loses focus. A note can link to one project or one task. Deleting that project or task keeps the note.
 - A note can be popped out as a sticky: a small window with its own color, pin, place and size, reopened when the app starts. While it is out, it can only be edited there, so two copies never overwrite each other.
 - Formatted text is saved as editor JSON in `content`. `body` holds the same text without formatting, for search.
@@ -144,7 +145,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - `src/AddTask.jsx` and `src/TaskRow.jsx`: the new task form, and one task in a list
 - `src/TaskFields.jsx` and `src/dates.js`: project, priority, due date and repeat controls, and date wording
 - `src/ProjectsPage.jsx`: the project list and progress bars
-- `src/SummaryCards.jsx`: the counts at the top of the dashboard
+- `src/SummaryCards.jsx` and `src/WeekChart.jsx`: the counts at the top of the dashboard, and the weekly chart
 - `src/NotesPage.jsx` and `src/NoteEditor.jsx`: the note list, and the open note
 - `src/useNote.js`: loading and automatic saving, shared by the main editor and stickies
 - `src/TextEditor.jsx`: the formatting buttons and text box
@@ -203,3 +204,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Repeating tasks move forward and leave a finished copy | Keeps notes linked and history counted |
 | 2026-12-04 | Redflow logo: the Bleed R on crimson | Red's choice; replaced a tick icon Red disliked |
 | 2026-12-04 | Daily local backups, 14 kept, with restore | Red's choice; protects against mistakes and damaged files |
+| 2026-12-04 | Weekly chart: one red bar series, no chart library | Red's choice; keeps dependencies few |

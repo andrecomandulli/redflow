@@ -9,6 +9,9 @@ import ProjectsPage, { Progress } from "./ProjectsPage";
 import SettingsPage from "./SettingsPage";
 import SummaryCards from "./SummaryCards";
 import TaskRow from "./TaskRow";
+import { addDays } from "./calendar";
+import { weekStart } from "./week";
+import WeekChart, { weekTotals } from "./WeekChart";
 import { useCalendar } from "./useCalendar";
 import "./App.css";
 
@@ -59,6 +62,8 @@ export default function App() {
   const [tasks, setTasks] = useState(null);
   const [projects, setProjects] = useState([]);
   const [notes, setNotes] = useState([]);
+  // Finished tasks per day, this week and last.
+  const [counts, setCounts] = useState([]);
   // The open note: null, or { key, id }. `id` is null until a new note is saved.
   const [openNote, setOpenNote] = useState(null);
   const noteKey = useRef(0);
@@ -86,11 +91,14 @@ export default function App() {
   }, [view]);
 
   async function refresh() {
-    const [nextTasks, nextProjects, nextNotes] = await Promise.all([
+    const start = weekStart(toDay(new Date()));
+    const [nextTasks, nextProjects, nextNotes, nextCounts] = await Promise.all([
       invoke("list_tasks"),
       invoke("list_projects"),
       invoke("list_notes"),
+      invoke("completed_per_day", { from: addDays(start, -7), to: addDays(start, 6) }),
     ]);
+    setCounts(nextCounts);
     setTasks(nextTasks);
     setProjects(nextProjects);
     setNotes(nextNotes);
@@ -188,6 +196,7 @@ export default function App() {
     change("delete_project", { id: project.id }, "Could not delete the project.");
 
   const all = tasks ?? [];
+  const week = weekTotals(counts, today);
   const project = projects.find((p) => p.id === view);
   const forToday = all.filter((t) => isForToday(t, today));
   const openToday = forToday.filter((t) => !t.done).length;
@@ -364,9 +373,10 @@ export default function App() {
 
         {error && <div className="error" role="alert">{error}</div>}
 
-        {view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} />}
+        {view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} week={week} />}
         {view === "Dashboard" && <TodayEvents calendar={calendar} today={today} />}
         {page()}
+        {view === "Dashboard" && tasks && <WeekChart week={week} today={today} />}
       </main>
     </div>
   );
