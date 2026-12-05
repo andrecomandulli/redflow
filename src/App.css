@@ -191,6 +191,10 @@ progress::-moz-progress-bar { background: var(--accent); }
 .week-chart-label.today { color: var(--text); font-weight: 600; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+.plan-row { flex-wrap: wrap; gap: 4px 8px; padding: 6px 0; }
+.plan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.plan-actions input { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 form { display: flex; flex-wrap: wrap; gap: 8px; }
 form input, form select { padding: 0 12px; background: var(--bg); }

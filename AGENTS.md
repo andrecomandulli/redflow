@@ -30,6 +30,7 @@ Instructions for AI agents working on this project.
 - Settings holds the Google Calendar connection and Backups.
 - Backups: copies of the database in `backups` next to `tasks.db` (`daily-YYYY-MM-DD.db`, `manual-…`, `before-restore-…`). One daily copy at start and checked hourly, 14 kept; 10 made by hand; 5 made before a restore. Restore checks the copy, saves the current data, replaces it and restarts the app. All on this computer: copying the folder elsewhere is up to Red.
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
+- When tasks are overdue, the dashboard opens with "Plan overdue tasks": Today, Tomorrow or another day for each, or all to today. Moving a repeating task restarts its repeats from the new date.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
 - Latest installer: 0.3.0 (2026-12-04), the first with Google Calendar, still named Task Dashboard.
 - The app is named Redflow. The identifier `com.taskdashboard.desktop`, the project folder and the program file keep the old name, so Red's data and Google sign-in stay where they are. The next installer installs as a new app named Redflow: Red must uninstall Task Dashboard and leave its "delete app data" box unticked, or both copies would share one database.
@@ -208,3 +209,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Weekly chart: one red bar series, no chart library | Red's choice; keeps dependencies few |
 | 2026-12-04 | Events keep Google colors and invitation answers | Red asked for a view closer to Google Calendar |
 | 2026-12-04 | Archive projects instead of only deleting them | Keeps finished work out of the way without losing it |
+| 2026-12-04 | Daily planning card for overdue tasks | From the original layout; Red's choice |

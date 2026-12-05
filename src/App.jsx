@@ -5,6 +5,7 @@ import AddTask from "./AddTask";
 import CalendarPage, { TodayEvents } from "./CalendarPage";
 import { toDay } from "./dates";
 import NotesPage, { NoteList } from "./NotesPage";
+import OverduePlan from "./OverduePlan";
 import ProjectsPage, { Progress } from "./ProjectsPage";
 import SettingsPage from "./SettingsPage";
 import SummaryCards from "./SummaryCards";
@@ -381,6 +382,7 @@ export default function App() {
         {error && <div className="error" role="alert">{error}</div>}
 
         {view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} week={week} />}
+        {view === "Dashboard" && tasks && <OverduePlan tasks={tasks} today={today} onUpdate={updateTask} />}
         {view === "Dashboard" && <TodayEvents calendar={calendar} today={today} />}
         {page()}
         {view === "Dashboard" && tasks && <WeekChart week={week} today={today} />}
