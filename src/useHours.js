@@ -7,13 +7,17 @@ export function useHours(onError) {
   const [report, setReport] = useState(null);
   const [rateChanges, setRateChanges] = useState([]);
   const [issues, setIssues] = useState([]);
+  // Every task type, hidden ones too, for the editor on the Logs tab.
+  const [taskTypes, setTaskTypes] = useState([]);
   // The shift timer: { timer, last_task_type }.
   const [timer, setTimer] = useState(null);
 
   const refresh = useCallback(async () => {
-    const [next, changes, found, shift] = await Promise.all([
+    const [next, changes, found, shift, types] = await Promise.all([
       invoke("hours_report"), invoke("list_rate_changes"), invoke("list_pay_issues"), invoke("timer_status"),
+      invoke("list_task_types"),
     ]);
+    setTaskTypes(types);
     setTimer(shift);
     setReport(next);
     setRateChanges(changes);
@@ -38,5 +42,5 @@ export function useHours(onError) {
     }
   }, [refresh]);
 
-  return { report, rateChanges, issues, timer, refresh, change };
+  return { report, rateChanges, issues, timer, taskTypes, refresh, change };
 }

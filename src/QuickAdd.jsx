@@ -5,7 +5,6 @@ import { addDays } from "./calendar";
 import { toDay } from "./dates";
 
 const WHEN = [["", "No date"], ["today", "Today"], ["tomorrow", "Tomorrow"]];
-const TASK_TYPES = ["Orientation", "Messaging Shift", "Shadowing", "Meetings", "Elearning", "Other"];
 const WORKED_ON = [["0", "Today"], ["-1", "Yesterday"]];
 
 /**
@@ -16,12 +15,25 @@ export default function QuickAdd() {
   const [mode, setMode] = useState("task");
   const [title, setTitle] = useState("");
   const [duration, setDuration] = useState("");
-  const [taskType, setTaskType] = useState(TASK_TYPES[1]);
+  // The task types from the Hours page, kept up to date.
+  const [taskTypes, setTaskTypes] = useState([]);
+  const [taskType, setTaskType] = useState("");
   const [workedOn, setWorkedOn] = useState("0");
   const [when, setWhen] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const input = useRef(null);
+
+  useEffect(() => {
+    const load = () => invoke("list_task_types")
+      .then((all) => setTaskTypes(all.filter((t) => !t.hidden).map((t) => t.name)))
+      .catch(() => {});
+    load();
+    const stops = ["hours-changed", "quick-add-open"].map((name) => listen(name, load));
+    return () => stops.forEach((stop) => stop.then((unlisten) => unlisten()));
+  }, []);
+  // The second type (Messaging Shift at first) until another is picked, or if the pick went away.
+  const pickedType = taskTypes.includes(taskType) ? taskType : (taskTypes[1] ?? taskTypes[0] ?? "");
 
   useEffect(() => {
     document.body.classList.add("quick-add-body");
@@ -54,7 +66,7 @@ export default function QuickAdd() {
     setSaving(true);
     try {
       const date = addDays(toDay(new Date()), Number(workedOn));
-      await invoke("add_time_entry", { details: { date, taskType, duration, notes: "" } });
+      await invoke("add_time_entry", { details: { date, taskType: pickedType, duration, notes: "" } });
       await invoke("hours_changed");
       setDuration("");
       close();
@@ -98,8 +110,8 @@ export default function QuickAdd() {
         <div className="quick-add-line">
           <input ref={input} autoFocus className="quick-add-time" aria-label="Time worked, as h:mm" placeholder="h:mm"
             inputMode="numeric" value={duration} onChange={(e) => setDuration(e.target.value)} />
-          <select aria-label="Task type" className="quick-add-type" value={taskType} onChange={(e) => setTaskType(e.target.value)}>
-            {TASK_TYPES.map((t) => <option key={t}>{t}</option>)}
+          <select aria-label="Task type" className="quick-add-type" value={pickedType} onChange={(e) => setTaskType(e.target.value)}>
+            {taskTypes.map((t) => <option key={t}>{t}</option>)}
           </select>
           <select aria-label="Day worked" value={workedOn} onChange={(e) => setWorkedOn(e.target.value)}>
             {WORKED_ON.map(([value, name]) => <option key={value} value={value}>{name}</option>)}

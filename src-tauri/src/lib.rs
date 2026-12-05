@@ -14,6 +14,7 @@ mod reminders;
 mod settings;
 mod shift_timer;
 mod sticky;
+mod task_types;
 mod tray;
 mod updates;
 
@@ -603,6 +604,12 @@ pub fn run() {
             hours_store::add_pay_issue,
             hours_store::update_pay_issue,
             hours_store::delete_pay_issue,
+            task_types::list_task_types,
+            task_types::add_task_type,
+            task_types::rename_task_type,
+            task_types::move_task_type,
+            task_types::remove_task_type,
+            task_types::show_task_type,
             exchange::exchange_rate,
             exchange::set_exchange_pair,
             shift_timer::timer_status,

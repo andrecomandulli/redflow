@@ -219,6 +219,12 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         // Hours and invoices: billing cycles, time entries, payments and two logs.
         conn.execute_batch(&format!("BEGIN; {} PRAGMA user_version = 12; COMMIT;", crate::hours_store::TABLES))?;
     }
+    if version < 13 {
+        // Task types for hours, which can now be renamed, reordered, added and removed.
+        conn.execute_batch("BEGIN;")?;
+        crate::task_types::create(conn)?;
+        conn.execute_batch("PRAGMA user_version = 13; COMMIT;")?;
+    }
     Ok(())
 }
 

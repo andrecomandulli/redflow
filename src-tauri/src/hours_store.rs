@@ -2,7 +2,7 @@
 //! The sums themselves are in hours.rs.
 
 use crate::hours::{self, CycleDetail, CycleRow, EntryRow, ReceivedRow, Report};
-use crate::{settings, with_db};
+use crate::{settings, task_types, with_db};
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -121,7 +121,7 @@ fn target_minutes(conn: &Connection) -> Result<i64> {
 
 pub fn report_on(conn: &Connection, today: &str) -> Result<Report> {
     keep_cycles(conn, today)?;
-    Ok(hours::report(&cycles(conn)?, &entries(conn, None)?, &received(conn, None)?, today, target_minutes(conn)?))
+    Ok(hours::report(&cycles(conn)?, &entries(conn, None)?, &received(conn, None)?, today, target_minutes(conn)?, &task_types::active(conn)?))
 }
 
 /// One cycle's entries and task lines, with the rates it uses.
@@ -129,7 +129,7 @@ pub fn detail_of(conn: &Connection, id: i64) -> Result<Option<CycleDetail>> {
     let all = cycles(conn)?;
     let Some(at) = all.iter().position(|c| c.id == id) else { return Ok(None) };
     let rates = hours::rates_in_use(&all).swap_remove(at);
-    Ok(Some(hours::cycle_detail(&entries(conn, Some(id))?, &received(conn, Some(id))?, &rates)))
+    Ok(Some(hours::cycle_detail(&entries(conn, Some(id))?, &received(conn, Some(id))?, &rates, &task_types::active(conn)?)))
 }
 
 // --- Checking what the screen sends -------------------------------------------------
@@ -142,13 +142,6 @@ fn check_optional_day(day: Option<String>) -> std::result::Result<Option<String>
     day.filter(|d| !d.trim().is_empty()).map(|d| check_day(&d)).transpose()
 }
 
-fn check_task_type(task_type: &str) -> std::result::Result<String, String> {
-    hours::TASK_TYPES
-        .iter()
-        .find(|t| **t == task_type)
-        .map(|t| t.to_string())
-        .ok_or_else(|| "That task type isn't valid.".into())
-}
 
 fn check_money(amount: Option<String>) -> std::result::Result<Option<i64>, String> {
     amount.filter(|a| !a.trim().is_empty()).map(|a| hours::parse_dollars(&a)).transpose()
@@ -220,10 +213,10 @@ struct CheckedEntry {
     notes: String,
 }
 
-fn check_entry(details: EntryDetails) -> std::result::Result<CheckedEntry, String> {
+fn check_entry(app: &AppHandle, details: EntryDetails) -> std::result::Result<CheckedEntry, String> {
     Ok(CheckedEntry {
         date: check_day(&details.date)?,
-        task_type: check_task_type(&details.task_type)?,
+        task_type: run(app, |conn| task_types::check(conn, &details.task_type))??,
         minutes: hours::parse_duration(&details.duration)?,
         notes: details.notes.trim().to_string(),
     })
@@ -241,13 +234,13 @@ fn add_entry(conn: &Connection, e: &CheckedEntry) -> Result<i64> {
 /// Saves an entry and returns the id of the cycle it went into.
 #[tauri::command]
 pub fn add_time_entry(app: AppHandle, details: EntryDetails) -> std::result::Result<i64, String> {
-    let entry = check_entry(details)?;
+    let entry = check_entry(&app, details)?;
     run(&app, |conn| add_entry(conn, &entry))
 }
 
 #[tauri::command]
 pub fn update_time_entry(app: AppHandle, id: i64, details: EntryDetails) -> std::result::Result<i64, String> {
-    let e = check_entry(details)?;
+    let e = check_entry(&app, details)?;
     let (changed, cycle) = run(&app, |conn| {
         let cycle = cycle_for(conn, &e.date)?;
         let changed = conn.execute(
@@ -303,7 +296,7 @@ pub fn set_cycle_paid_date(app: AppHandle, id: i64, day: Option<String>) -> std:
 /// Saves what was paid for one task type in one cycle, or clears it when empty.
 #[tauri::command]
 pub fn set_received(app: AppHandle, cycle_id: i64, task_type: String, amount: Option<String>) -> std::result::Result<(), String> {
-    let task_type = check_task_type(&task_type)?;
+    let task_type = run(&app, |conn| task_types::check(conn, &task_type))??;
     let amount = check_money(amount)?;
     run(&app, |conn| match amount {
         Some(cents) => conn.execute(

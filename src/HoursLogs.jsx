@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { local, localName, shortDay, usd } from "./hoursFormat";
 import { ConfirmDelete, RowButtons, useRowMode } from "./rows";
+import TaskTypes from "./TaskTypes";
 
 const ISSUE_TYPES = ["Short payment", "Overpayment", "Missing payment", "Wrong rate", "Late payment", "Other"];
 const ISSUE_STATUSES = ["Open", "In progress", "Resolved"];
@@ -92,7 +93,7 @@ function LocalName({ report, change }) {
 }
 
 export default function HoursLogs({ hours: data }) {
-  const { report, rateChanges, issues, change } = data;
+  const { report, rateChanges, issues, taskTypes, change } = data;
   const name = localName(report);
   const cycleName = (id) => report.cycles.find((c) => c.id === id)?.name ?? "—";
   const cycleOptions = [["", "No cycle"], ...report.cycles.map((c) => [String(c.id), c.name])];
@@ -123,6 +124,7 @@ export default function HoursLogs({ hours: data }) {
   return (
     <>
       <LocalName key={report.local_name} report={report} change={change} />
+      <TaskTypes taskTypes={taskTypes} change={change} />
 
       <section className="card wide" aria-labelledby="rates-log-heading">
         <div className="card-head">

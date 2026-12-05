@@ -7,8 +7,8 @@
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-/// The kinds of work, in the order they are shown.
-pub const TASK_TYPES: [&str; 6] = ["Orientation", "Messaging Shift", "Shadowing", "Meetings", "Elearning", "Other"];
+/// The kinds of work Redflow starts with. They can be changed on the Hours page (task_types.rs).
+pub const DEFAULT_TASK_TYPES: [&str; 6] = ["Orientation", "Messaging Shift", "Shadowing", "Meetings", "Elearning", "Other"];
 
 /// The first billing cycle.
 pub const FIRST_CYCLE: &str = "2026-07-09";
@@ -266,7 +266,7 @@ pub fn compare(expected: i64, received: Option<i64>) -> Match {
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct TaskLine {
-    pub task_type: &'static str,
+    pub task_type: String,
     pub minutes: i64,
     pub hours: f64,
     pub expected_cents: i64,
@@ -279,7 +279,8 @@ pub struct TaskLine {
 #[derive(Debug, Serialize)]
 pub struct CycleDetail {
     pub entries: Vec<Entry>,
-    /// One line per task type, always all of them, so a bonus can be entered under any.
+    /// One line per task type in the list, so a bonus can be entered under any, then one for
+    /// any hidden type this cycle still has time or pay under.
     pub tasks: Vec<TaskLine>,
 }
 
@@ -288,7 +289,7 @@ fn hours_of(minutes: i64) -> f64 {
 }
 
 /// What one task type in one cycle comes to.
-fn task_line(task_type: &'static str, minutes: i64, received: Option<i64>, rates: &Rates) -> TaskLine {
+fn task_line(task_type: String, minutes: i64, received: Option<i64>, rates: &Rates) -> TaskLine {
     let expected = pay_cents(minutes, rates.rate_cents);
     TaskLine {
         task_type,
@@ -302,23 +303,30 @@ fn task_line(task_type: &'static str, minutes: i64, received: Option<i64>, rates
     }
 }
 
-/// The task lines of one cycle. Pay is worked out from each task's total time, so it is rounded once.
-fn task_lines(entries: &[&EntryRow], received: &[&ReceivedRow], rates: &Rates) -> Vec<TaskLine> {
-    TASK_TYPES
-        .iter()
-        .map(|&task_type| {
+/// The task lines of one cycle: every type in `types`, in that order, then any other type the
+/// cycle has time or pay under. Pay is worked out from each task's total time, so it is rounded once.
+fn task_lines(entries: &[&EntryRow], received: &[&ReceivedRow], rates: &Rates, types: &[String]) -> Vec<TaskLine> {
+    let mut names: Vec<&str> = types.iter().map(String::as_str).collect();
+    for name in entries.iter().map(|e| e.task_type.as_str()).chain(received.iter().map(|r| r.task_type.as_str())) {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+        .into_iter()
+        .map(|task_type| {
             let minutes = entries.iter().filter(|e| e.task_type == task_type).map(|e| e.minutes).sum();
             let paid = received.iter().find(|r| r.task_type == task_type).map(|r| r.cents);
-            task_line(task_type, minutes, paid, rates)
+            task_line(task_type.to_string(), minutes, paid, rates)
         })
         .collect()
 }
 
-pub fn cycle_detail(entries: &[EntryRow], received: &[ReceivedRow], rates: &Rates) -> CycleDetail {
+pub fn cycle_detail(entries: &[EntryRow], received: &[ReceivedRow], rates: &Rates, types: &[String]) -> CycleDetail {
     let mut sorted: Vec<&EntryRow> = entries.iter().collect();
     sorted.sort_by(|a, b| (&a.date, a.id).cmp(&(&b.date, b.id)));
     let received: Vec<&ReceivedRow> = received.iter().collect();
-    let tasks = task_lines(&sorted, &received, rates);
+    let tasks = task_lines(&sorted, &received, rates, types);
     let entries = sorted
         .into_iter()
         .map(|e| {
@@ -435,7 +443,8 @@ pub struct Week {
 
 #[derive(Debug, Serialize)]
 pub struct Report {
-    pub task_types: [&'static str; 6],
+    /// The task types to pick from, in order.
+    pub task_types: Vec<String>,
     pub target_hours: f64,
     pub cycles: Vec<CycleSummary>,
     pub totals: Totals,
@@ -530,14 +539,21 @@ fn stats(cycles: &[CycleSummary], today: &str) -> Stats {
 }
 
 /// Everything the Hours page shows, from the stored rows. `cycles` must be oldest first.
-pub fn report(cycles: &[CycleRow], entries: &[EntryRow], received: &[ReceivedRow], today: &str, target_minutes: i64) -> Report {
+pub fn report(
+    cycles: &[CycleRow],
+    entries: &[EntryRow],
+    received: &[ReceivedRow],
+    today: &str,
+    target_minutes: i64,
+    types: &[String],
+) -> Report {
     let rates = rates_in_use(cycles);
     let mut summaries: Vec<CycleSummary> = Vec::with_capacity(cycles.len());
     let (mut hours, mut expected, mut local, mut paid) = (0.0, 0, 0.0, 0);
     for (cycle, rates) in cycles.iter().zip(rates) {
         let own: Vec<&EntryRow> = entries.iter().filter(|e| e.cycle_id == cycle.id).collect();
         let got: Vec<&ReceivedRow> = received.iter().filter(|r| r.cycle_id == cycle.id).collect();
-        let lines = task_lines(&own, &got, &rates);
+        let lines = task_lines(&own, &got, &rates, types);
         let minutes: i64 = lines.iter().map(|l| l.minutes).sum();
         let expected_cents: i64 = lines.iter().map(|l| l.expected_cents).sum();
         let received_cents = (!got.is_empty()).then(|| got.iter().map(|r| r.cents).sum::<i64>());
@@ -589,7 +605,7 @@ pub fn report(cycles: &[CycleRow], entries: &[EntryRow], received: &[ReceivedRow
     }
     let (this_week, weeks) = weeks(entries, today, target_minutes);
     Report {
-        task_types: TASK_TYPES,
+        task_types: types.to_vec(),
         target_hours: hours_of(target_minutes),
         stats: stats(&summaries, today),
         cycles: summaries,
@@ -603,6 +619,10 @@ pub fn report(cycles: &[CycleRow], entries: &[EntryRow], received: &[ReceivedRow
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn defaults() -> Vec<String> {
+        DEFAULT_TASK_TYPES.iter().map(|t| t.to_string()).collect()
+    }
 
     fn cycle(id: i64, start: &str, rate: Option<i64>, local: Option<f64>) -> CycleRow {
         let (start, end) = cycle_of(start).unwrap();
@@ -709,7 +729,7 @@ mod tests {
             entry(3, 1, "2026-07-11", "Meetings", 40),
         ];
         let received = [paid(1, "Messaging Shift", 2600), paid(1, "Meetings", 1000), paid(1, "Other", 500)];
-        let detail = cycle_detail(&entries, &received, &rates);
+        let detail = cycle_detail(&entries, &received, &rates, &defaults());
         assert_eq!(detail.entries.iter().map(|e| e.id).collect::<Vec<_>>(), [1, 2, 3]);
         assert_eq!(detail.entries[0].day, "Thu");
         assert_eq!(detail.entries[0].hours, 2.5);
@@ -724,6 +744,10 @@ mod tests {
         assert_eq!(line("Shadowing").result, Match::Pending);
         assert_eq!(compare(1000, Some(900)), Match::Under);
         assert_eq!(detail.tasks.len(), 6);
+        // A type taken off the list still shows in a cycle that has time or pay under it, last.
+        let fewer: Vec<String> = ["Meetings".to_string(), "Shadowing".to_string()].into();
+        let names: Vec<String> = cycle_detail(&entries, &received, &rates, &fewer).tasks.into_iter().map(|l| l.task_type).collect();
+        assert_eq!(names, ["Meetings", "Shadowing", "Messaging Shift", "Other"]);
     }
 
     #[test]
@@ -764,7 +788,7 @@ mod tests {
             entry(3, 3, "2027-01-12", "Meetings", 300),
         ];
         let received = [paid(1, "Messaging Shift", 15_000), paid(2, "Messaging Shift", 29_000)];
-        let r = report(&cycles, &entries, &received, "2027-01-15", 35 * 60);
+        let r = report(&cycles, &entries, &received, "2027-01-15", 35 * 60, &defaults());
         let status: Vec<CycleStatus> = r.cycles.iter().map(|c| c.status).collect();
         assert_eq!(status, [CycleStatus::PaidOk, CycleStatus::Short, CycleStatus::Pending, CycleStatus::Pending]);
         assert!(r.cycles[2].current && !r.cycles[1].current);
@@ -781,7 +805,7 @@ mod tests {
         assert_eq!(r.years.iter().map(|y| (y.year, y.cycles)).collect::<Vec<_>>(), [(2026, 1), (2027, 3)]);
         assert_eq!(r.years[1].totals.hours, 25.0);
         // Once the cycle is over with no payment, it is awaiting one.
-        let later = report(&cycles, &entries, &received, "2027-02-01", 35 * 60);
+        let later = report(&cycles, &entries, &received, "2027-02-01", 35 * 60, &defaults());
         assert_eq!(later.cycles[2].status, CycleStatus::Awaiting);
         assert_eq!(later.totals.awaiting, 1);
 

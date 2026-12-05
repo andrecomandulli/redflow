@@ -25,7 +25,8 @@ export default function ShiftTimer({ hours: data }) {
   }, [timer?.running]);
 
   if (!status || !report) return null;
-  const picked = taskType ?? status.last_task_type;
+  // A pick that was since renamed or removed falls back to the last one used.
+  const picked = report.task_types.includes(taskType) ? taskType : status.last_task_type;
 
   async function run(command, args) {
     const result = await change(command, args);

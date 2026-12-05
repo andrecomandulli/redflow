@@ -1,7 +1,7 @@
 //! The shift timer: Start, then Stop, then a review before the time goes into the daily log.
 //! It is saved in the settings table, so it keeps running when Redflow is closed or restarted.
 
-use crate::{hours, settings, with_db};
+use crate::{settings, task_types, with_db};
 use rusqlite::{Connection, Result};
 use serde::Serialize;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -82,7 +82,11 @@ pub fn status_at(conn: &Connection, now: i64) -> Result<Status> {
         }),
         None => None,
     };
-    let last_task_type = settings::get(conn, LAST_TYPE_KEY)?.unwrap_or_else(|| hours::TASK_TYPES[1].to_string());
+    // The type picked last time, if it is still in the list; else the second one (Messaging Shift
+    // at first), or the only one.
+    let active = task_types::active(conn)?;
+    let last = settings::get(conn, LAST_TYPE_KEY)?.filter(|t| active.contains(t));
+    let last_task_type = last.or_else(|| active.get(1).or(active.first()).cloned()).unwrap_or_default();
     Ok(Status { timer, last_task_type })
 }
 
@@ -119,6 +123,17 @@ pub fn resume(conn: &Connection) -> Result<bool> {
 
 pub fn clear(conn: &Connection) -> Result<()> {
     settings::set(conn, KEY, None)
+}
+
+/// Follows a task type's new name, in the saved shift and the last one picked.
+pub fn rename_type(conn: &Connection, old: &str, new: &str) -> Result<()> {
+    if let Some(s) = saved(conn)?.filter(|s| s.task_type == old) {
+        settings::set(conn, KEY, Some(&Saved { task_type: new.into(), ..s }.to_text()))?;
+    }
+    if settings::get(conn, LAST_TYPE_KEY)?.as_deref() == Some(old) {
+        settings::set(conn, LAST_TYPE_KEY, Some(new))?;
+    }
+    Ok(())
 }
 
 // --- Telling the windows and the tray -----------------------------------------------
@@ -161,9 +176,7 @@ pub fn timer_status(app: AppHandle) -> std::result::Result<Status, String> {
 
 #[tauri::command]
 pub fn start_timer(app: AppHandle, task_type: String) -> std::result::Result<(), String> {
-    if !hours::TASK_TYPES.contains(&task_type.as_str()) {
-        return Err("That task type isn't valid.".into());
-    }
+    let task_type = with_db(&app, |conn| task_types::check(conn, &task_type))??;
     if !with_db(&app, |conn| start_at(conn, &task_type, now_ms()))? {
         return Err("A shift is already going.".into());
     }

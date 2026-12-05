@@ -155,7 +155,9 @@ function RatesForm({ cycles, index, localLabel, change }) {
   );
 }
 
-const blank = (date, taskTypes) => ({ date, taskType: taskTypes[1], duration: "", notes: "" });
+/** The task type a new entry starts on: the second in the list (Messaging Shift at first). */
+export const usualType = (taskTypes) => taskTypes[1] ?? taskTypes[0] ?? "";
+const blank = (date, taskTypes) => ({ date, taskType: usualType(taskTypes), duration: "", notes: "" });
 
 /** The fields of one time entry, for adding and editing. */
 export function EntryForm({ initial, taskTypes, rateCents, submitLabel, onSave, onCancel, keepAfterSave }) {
@@ -164,6 +166,12 @@ export function EntryForm({ initial, taskTypes, rateCents, submitLabel, onSave, 
   const [busy, setBusy] = useState(false);
   const set = (change) => setValues((v) => ({ ...v, ...change }));
   const minutes = minutesOf(values.duration);
+  // An old entry keeps its type even if it has since been hidden.
+  const options = taskTypes.includes(initial.taskType) || !initial.taskType ? taskTypes : [...taskTypes, initial.taskType];
+  // If the picked type was renamed or removed meanwhile, start from the usual one again.
+  useEffect(() => {
+    if (!options.includes(values.taskType)) set({ taskType: usualType(taskTypes) });
+  });
 
   async function submit(event) {
     event.preventDefault();
@@ -184,7 +192,7 @@ export function EntryForm({ initial, taskTypes, rateCents, submitLabel, onSave, 
       <label className="field">
         <span>Task type</span>
         <select value={values.taskType} onChange={(e) => set({ taskType: e.target.value })}>
-          {taskTypes.map((t) => <option key={t}>{t}</option>)}
+          {options.map((t) => <option key={t}>{t}</option>)}
         </select>
       </label>
       <label className="field narrow">
