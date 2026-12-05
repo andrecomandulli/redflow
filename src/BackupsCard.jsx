@@ -48,10 +48,76 @@ function BackupRow({ backup, onRestore }) {
   );
 }
 
+/** The second folder, such as one that OneDrive or Google Drive keeps online. */
+function ExtraFolder({ onError, onCopied }) {
+  const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    invoke("extra_backup_status").then(setStatus).catch((e) => onError(`Could not read the backup settings. ${e}`));
+  }, []);
+
+  async function run(work, failure) {
+    setBusy(true);
+    try {
+      await work();
+      onError("");
+    } catch (e) {
+      onError(`${failure} ${e}`);
+    }
+    setBusy(false);
+  }
+
+  const choose = () => run(async () => {
+    const next = await invoke("choose_extra_backup_folder");
+    if (next) {
+      setStatus(next);
+      onCopied();
+    }
+  }, "Could not use that folder.");
+
+  const stop = () => run(async () => {
+    await invoke("stop_extra_backup_folder");
+    setStatus(await invoke("extra_backup_status"));
+  }, "Could not stop the copies.");
+
+  if (!status) return null;
+  if (!status.folder) {
+    return (
+      <div className="extra-folder">
+        <div className="muted">
+          For safety, also keep the copies in a folder that is saved online, such as your OneDrive or Google
+          Drive folder.
+        </div>
+        <div><button className="secondary" disabled={busy} onClick={choose}>{busy ? "Copying…" : "Choose a folder"}</button></div>
+      </div>
+    );
+  }
+  return (
+    <div className="extra-folder">
+      <div>
+        Copies also go to <strong className="path">{status.folder}Redflow backups</strong>
+      </div>
+      {status.problem
+        ? <div className="warning" role="alert">The last copy didn't work. {status.problem}</div>
+        : status.checked_at && <div className="muted">Up to date, checked {when(status.checked_at.replace(" ", "T"))}.</div>}
+      <div className="calendar-bar">
+        <button className="quiet" disabled={busy} onClick={choose}>Change folder</button>
+        <button className="quiet" disabled={busy} onClick={() => run(() => invoke("open_extra_backup_folder"), "Could not open the folder.")}>
+          Open folder
+        </button>
+        <button className="quiet" disabled={busy} onClick={stop}>Stop copying</button>
+      </div>
+    </div>
+  );
+}
+
 /** Lists the backups, and makes or restores one. */
 export default function BackupsCard({ onError }) {
   const [backups, setBackups] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Changing it reloads the second folder's status after "Back up now".
+  const [extraKey, setExtraKey] = useState(0);
 
   async function load() {
     try {
@@ -69,6 +135,7 @@ export default function BackupsCard({ onError }) {
       await invoke(command);
       onError("");
       await load();
+      setExtraKey((k) => k + 1);
     } catch (e) {
       onError(`${failure} ${e}`);
     }
@@ -91,8 +158,7 @@ export default function BackupsCard({ onError }) {
     <section className="card" aria-labelledby="backups-heading">
       <h2 id="backups-heading">Backups</h2>
       <div className="muted">
-        Redflow copies your tasks, projects and notes every day and keeps the last 14 days. The copies are on
-        this computer, so copy the folder somewhere else now and then.
+        Redflow copies your tasks, projects and notes every day and keeps the last 14 days.
       </div>
       <div className="calendar-bar">
         <button className="secondary" disabled={busy} onClick={() => run("back_up_now", "Could not make a backup.")}>
@@ -102,6 +168,7 @@ export default function BackupsCard({ onError }) {
           Open folder
         </button>
       </div>
+      <ExtraFolder key={extraKey} onError={onError} onCopied={load} />
       {backups && backups.length > 0 && <ul>{backups.map((b) => <BackupRow key={b.name} backup={b} onRestore={restore} />)}</ul>}
       {backups && backups.length === 0 && <div className="muted">No backups yet.</div>}
     </section>

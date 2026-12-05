@@ -495,3 +495,8 @@ legend { padding: 0; font-weight: 600; }
 }
 
 .quiet:disabled, .secondary:disabled { opacity: 0.5; }
+
+/* The second backup folder. */
+.extra-folder { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.extra-folder .path { font-weight: 600; overflow-wrap: anywhere; }
+.warning { color: var(--danger); }

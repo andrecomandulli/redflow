@@ -4,6 +4,7 @@ mod db;
 mod google;
 mod google_commands;
 mod notes;
+mod settings;
 mod sticky;
 mod tray;
 
@@ -14,12 +15,26 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 struct Db(Mutex<Connection>);
 
 /// The folder that holds the backups.
 struct Backups(PathBuf);
+
+/// How the copies to the second backup folder went.
+#[derive(Default, Clone, serde::Serialize)]
+struct ExtraCopies {
+    /// The folder the user picked, if any.
+    folder: Option<String>,
+    /// When the last check found every backup copied, as a local time.
+    checked_at: Option<String>,
+    /// Why the last copy failed, if it did.
+    problem: Option<String>,
+}
+
+struct ExtraStatus(Mutex<ExtraCopies>);
 
 /// How often a running app checks whether today's daily copy exists.
 const BACKUP_CHECK: Duration = Duration::from_secs(60 * 60);
@@ -200,9 +215,66 @@ fn list_backups(backups: State<Backups>) -> Result<Vec<backup::Backup>, String> 
 }
 
 #[tauri::command]
-fn back_up_now(db: State<Db>, backups: State<Backups>) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    backup::make(&conn, &backups.0, "manual").map(|_| ())
+fn back_up_now(app: AppHandle) -> Result<(), String> {
+    with_db(&app, |conn| Ok(backup::make(conn, &app.state::<Backups>().0, "manual")))??;
+    copy_to_extra_folder(&app);
+    Ok(())
+}
+
+/// Copies new backups to the second folder, if one is chosen, and records how it went.
+fn copy_to_extra_folder(app: &AppHandle) -> ExtraCopies {
+    let folder = with_db(app, |conn| settings::get(conn, backup::EXTRA_FOLDER_KEY)).unwrap_or(None);
+    let mut status = ExtraCopies { folder: folder.clone(), ..Default::default() };
+    if let Some(folder) = folder {
+        let extra = backup::extra_folder(std::path::Path::new(&folder));
+        match backup::mirror(&app.state::<Backups>().0, &extra) {
+            Ok(_) => {
+                status.checked_at =
+                    with_db(app, |conn| conn.query_row("SELECT datetime('now', 'localtime')", [], |r| r.get(0))).ok();
+            }
+            Err(e) => status.problem = Some(e),
+        }
+    }
+    if let Ok(mut saved) = app.state::<ExtraStatus>().0.lock() {
+        *saved = status.clone();
+    }
+    status
+}
+
+#[tauri::command]
+fn extra_backup_status(app: AppHandle) -> Result<ExtraCopies, String> {
+    let status = app.state::<ExtraStatus>().0.lock().map_err(|e| e.to_string())?.clone();
+    let folder = with_db(&app, |conn| settings::get(conn, backup::EXTRA_FOLDER_KEY))?;
+    // Before the first check since the app started, only the folder is known.
+    Ok(if status.folder == folder { status } else { ExtraCopies { folder, ..Default::default() } })
+}
+
+/// Asks for a folder, saves the choice and copies the backups there. None when the user cancels.
+#[tauri::command]
+async fn choose_extra_backup_folder(app: AppHandle) -> Result<Option<ExtraCopies>, String> {
+    let Some(picked) = app.dialog().file().set_title("Choose a folder for a second copy of your backups").blocking_pick_folder()
+    else {
+        return Ok(None);
+    };
+    let picked = picked.into_path().map_err(|e| e.to_string())?;
+    let picked = picked.to_string_lossy().into_owned();
+    with_db(&app, |conn| settings::set(conn, backup::EXTRA_FOLDER_KEY, Some(&picked)))?;
+    Ok(Some(copy_to_extra_folder(&app)))
+}
+
+/// Stops copying to the second folder. The copies already there stay.
+#[tauri::command]
+fn stop_extra_backup_folder(app: AppHandle) -> Result<(), String> {
+    with_db(&app, |conn| settings::set(conn, backup::EXTRA_FOLDER_KEY, None))?;
+    *app.state::<ExtraStatus>().0.lock().map_err(|e| e.to_string())? = ExtraCopies::default();
+    Ok(())
+}
+
+#[tauri::command]
+fn open_extra_backup_folder(app: AppHandle) -> Result<(), String> {
+    let folder = with_db(&app, |conn| settings::get(conn, backup::EXTRA_FOLDER_KEY))?.ok_or("No folder is chosen.")?;
+    let extra = backup::extra_folder(std::path::Path::new(&folder));
+    app.opener().open_path(extra.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Restores a backup, then restarts so every window shows the restored data.
@@ -230,6 +302,8 @@ fn keep_daily_backups(app: AppHandle) {
         if let Err(e) | Ok(Err(e)) = made {
             eprintln!("Daily backup failed: {e}");
         }
+        // Also catches up after the second folder was away, such as a drive that was unplugged.
+        copy_to_extra_folder(&app);
         std::thread::sleep(BACKUP_CHECK);
     });
 }
@@ -255,6 +329,7 @@ pub fn run() {
         // Opening the app again shows the running copy instead of starting a second one.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_window(app)))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -262,6 +337,7 @@ pub fn run() {
             db::migrate(&conn)?;
             app.manage(Db(Mutex::new(conn)));
             app.manage(Backups(backup::folder(&dir)));
+            app.manage(ExtraStatus(Mutex::new(ExtraCopies::default())));
             keep_daily_backups(app.handle().clone());
             app.manage(google::Google::new(&app.config().identifier));
             tray::create(app)?;
@@ -301,6 +377,10 @@ pub fn run() {
             back_up_now,
             restore_backup,
             open_backups_folder,
+            extra_backup_status,
+            choose_extra_backup_folder,
+            stop_extra_backup_folder,
+            open_extra_backup_folder,
             google_commands::google_status,
             google_commands::google_start_sign_in,
             google_commands::google_finish_sign_in,

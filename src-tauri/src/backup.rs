@@ -28,6 +28,38 @@ pub fn folder(data_dir: &Path) -> PathBuf {
     data_dir.join("backups")
 }
 
+/// The saved choice of a second folder, such as one that OneDrive or Google Drive keeps online.
+pub const EXTRA_FOLDER_KEY: &str = "backup_extra_folder";
+
+/// The copies go in a folder of their own inside the one the user picked.
+pub fn extra_folder(picked: &Path) -> PathBuf {
+    picked.join("Redflow backups")
+}
+
+/// Copies every backup that the second folder is missing, then removes old ones there the
+/// same way. Returns how many were copied. Files that are not backups are left alone.
+pub fn mirror(dir: &Path, extra: &Path) -> Result<usize, String> {
+    let picked = extra.parent().unwrap_or(extra);
+    if !picked.is_dir() {
+        return Err(format!("The folder {} can't be found.", picked.display()));
+    }
+    fs::create_dir_all(extra).map_err(|e| e.to_string())?;
+    let mut copied = 0;
+    for backup in list(dir)? {
+        let target = extra.join(&backup.name);
+        let same = fs::metadata(&target).map(|m| m.len() == backup.bytes).unwrap_or(false);
+        if same {
+            continue;
+        }
+        let partial = extra.join(format!("{}.partial", backup.name));
+        fs::copy(dir.join(&backup.name), &partial).map_err(|e| e.to_string())?;
+        fs::rename(&partial, &target).map_err(|e| e.to_string())?;
+        copied += 1;
+    }
+    prune(extra)?;
+    Ok(copied)
+}
+
 /// Splits a backup's file name into its kind and time. Other files are not backups.
 fn parse(name: &str) -> Option<(&'static str, String)> {
     let stem = name.strip_suffix(".db")?;
@@ -198,6 +230,29 @@ mod tests {
         assert!(restore(&mut conn, &dir, "../tasks.db").is_err());
         assert!(restore(&mut conn, &dir, "manual-2000-01-01-000000.db").is_err());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_second_folder_gets_every_backup_once() {
+        let dir = temp_dir("mirror-from");
+        let picked = temp_dir("mirror-to");
+        let extra = extra_folder(&picked);
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::migrate(&conn).unwrap();
+        make(&conn, &dir, "daily").unwrap();
+        fs::write(dir.join("daily-2020-01-01.db"), "old").unwrap();
+        assert_eq!(mirror(&dir, &extra).unwrap(), 2);
+        assert_eq!(mirror(&dir, &extra).unwrap(), 0);
+        fs::write(extra.join("mine.txt"), "keep").unwrap();
+        for day in 2..=20 {
+            fs::write(extra.join(format!("daily-2020-01-{day:02}.db")), "").unwrap();
+        }
+        mirror(&dir, &extra).unwrap();
+        assert_eq!(list(&extra).unwrap().len(), KEEP_DAILY);
+        assert!(extra.join("mine.txt").exists());
+        assert!(mirror(&dir, &picked.join("gone").join("Redflow backups")).unwrap_err().contains("can't be found"));
+        fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&picked).unwrap();
     }
 
     #[test]
