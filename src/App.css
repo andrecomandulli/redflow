@@ -160,6 +160,24 @@ progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
 
+.summary {
+  max-width: 820px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.summary > div {
+  padding: 14px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.summary dt { color: var(--muted); }
+.summary dd { margin: 4px 0 0; font-size: 26px; font-weight: 600; }
+
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 form { display: flex; flex-wrap: wrap; gap: 8px; }
 form input, form select { padding: 0 12px; background: var(--bg); }

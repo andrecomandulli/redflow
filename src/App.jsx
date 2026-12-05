@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import AddTask from "./AddTask";
 import { toDay } from "./dates";
 import ProjectsPage, { Progress } from "./ProjectsPage";
+import SummaryCards from "./SummaryCards";
 import TaskRow from "./TaskRow";
 import "./App.css";
 
@@ -284,6 +285,7 @@ export default function App() {
 
         {error && <div className="error" role="alert">{error}</div>}
 
+        {view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} />}
         {page()}
       </main>
     </div>

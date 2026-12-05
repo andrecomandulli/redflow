@@ -12,10 +12,11 @@ Instructions for AI agents working on this project.
 
 - Project folder: `C:UsersandreProjects	ask-dashboard`. This copy of AGENTS.md is the current one.
 - Red approved the first-screen mockup: https://claude.ai/artifact/2L9EFSdbtYHE1fquHfUnMz
-- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, and the system tray.
+- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, and summary cards.
 - Closing the window hides the app in the system tray. Quit is in the tray menu.
 - Deleting a project keeps its tasks, without a project. Project names must be different from each other.
 - The sidebar lists every project. There is no way to archive a finished one yet.
+- Summary cards: Active (all unfinished), Completed today, Overdue, Upcoming (due after today). The weekly completion card is waiting for the weekly chart.
 - Notes and Settings appear in the sidebar as "Soon".
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
@@ -126,6 +127,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - `src/AddTask.jsx` and `src/TaskRow.jsx`: the new task form, and one task in a list
 - `src/TaskFields.jsx` and `src/dates.js`: project, priority and due date controls, and date wording
 - `src/ProjectsPage.jsx`: the project list and progress bars
+- `src/SummaryCards.jsx`: the counts at the top of the dashboard
 - `src/rows.jsx`: edit and delete steps shared by tasks and projects
 - `src-tauri/src/tray.rs`: the tray icon and its menu
 - `src-tauri/src/db.rs`: storage and its tests. To change the layout, add a step to `migrate`; never edit an old step.
