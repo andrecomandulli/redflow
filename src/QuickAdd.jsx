@@ -15,14 +15,10 @@ export default function QuickAdd() {
   const input = useRef(null);
 
   useEffect(() => {
-    const theme = localStorage.getItem("theme");
-    if (theme) document.documentElement.dataset.theme = theme;
     document.body.classList.add("quick-add-body");
     const stop = listen("quick-add-open", () => {
       setTitle("");
       setError("");
-      const saved = localStorage.getItem("theme");
-      if (saved) document.documentElement.dataset.theme = saved;
       input.current?.focus();
     });
     // Clicking another window puts the box away. The window's own focus event doesn't

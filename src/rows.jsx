@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { WarningIcon } from "./icons";
 
 /**
  * Shared behavior for a list row that can be viewed, edited or deleted.
@@ -59,7 +60,7 @@ export function ConfirmDelete({ row, question, label = "Delete", onDelete }) {
   return (
     <div className="row" role="group" aria-label={`Confirm ${label.toLowerCase()}`} onKeyDown={row.onKeyDown}>
       <span className="question">{question}</span>
-      <button className="quiet danger" disabled={row.busy} onClick={() => row.run(onDelete)}>{label}</button>
+      <button className="quiet danger" disabled={row.busy} onClick={() => row.run(onDelete)}><WarningIcon />{label}</button>
       <button className="quiet" autoFocus onClick={row.cancel}>Cancel</button>
     </div>
   );

@@ -12,7 +12,7 @@ Instructions for AI agents working on this project.
 
 - Project folder: `C:\Users\andre\Projects\task-dashboard`. This copy of AGENTS.md is the current one.
 - Red approved the first-screen mockup: https://claude.ai/artifact/2L9EFSdbtYHE1fquHfUnMz
-- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, summary cards, notes with text formatting, sticky notes, and Google Calendar.
+- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, the dark look, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, summary cards, notes with text formatting, sticky notes, and Google Calendar.
 - Closing the window hides the app in the system tray. Quit is in the tray menu.
 - Deleting a project keeps its tasks, without a project. Project names must be different from each other.
 - Projects can be archived and brought back on the Projects page. An archived project keeps its tasks and notes but leaves the sidebar and the project pickers (it stays listed for a task or note already in it).
@@ -89,9 +89,9 @@ Ask Red before adding frameworks, services or other major dependencies. Prefer f
 ## Design
 
 - Clean and minimal, with no glow effects or heavy lines
-- Light and dark themes, switched with a toggle. Define colors as shared variables so both stay consistent.
+- Dark only (Red's choice, 2026-12-04; the light/dark toggle was removed). Colors are shared variables at the top of `App.css`.
 - Logo and icon: the "Bleed" R, a white R whose leg flows past the edge of a crimson tile (Red picked it from four options: https://claude.ai/artifact/NxkyApKByTRk1Ayt5aqzFx). The source is `app-icon.svg`; after changing it, run `npx tauri icon app-icon.svg` and delete the `android` and `ios` folders it adds to `src-tauri/icons`. A dev build keeps the old icon until `src-tauri/build.rs` is touched.
-- Colors: Crimson (red accent on neutral grays), chosen by Red. Warnings and deletes use amber (`--danger`) so they stand apart from the red accent.
+- Look, from a reference Red chose: a crimson-rose sidebar (gradient #9f1239 to #be123c) with white icons and labels; a cool obsidian workspace (#121316); cards #1a1c20 with a 1px #272a30 border and 16px corners; search at the top right. Cool grays pair with the cool rose #e11d48 (`--accent`), kept for main buttons, chart bars, checked boxes and live markers; rose text uses #fb7185 (`--accent-text`) so it is readable. Destructive confirm buttons use the danger tint, border and a warning icon (`--danger-bg`, `--danger-border`, `--danger`), never a solid red. Warnings such as "overdue" are amber (`--warning`). Icons are in `src/icons.jsx`.
 - Metric units wherever measurements appear
 - Readable contrast, keyboard access and layouts that work on small screens
 
@@ -110,7 +110,6 @@ Inspired by a screenshot Red shared (an app called Cadence). Use it for ideas; d
 - Sidebar
 - Add and complete tasks
 - Today's focus list
-- Light and dark mode toggle
 
 Summary cards, the weekly chart, project progress and daily planning come later.
 
@@ -147,7 +146,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 
 ### Where things are
 
-- `src/App.jsx` and `src/App.css`: the screen, and the colors for both themes
+- `src/App.jsx` and `src/App.css`: the screen, and its colors
 - `src/AddTask.jsx` and `src/TaskRow.jsx`: the new task form, and one task in a list
 - `src/TaskFields.jsx` and `src/dates.js`: project, priority, due date and repeat controls, and date wording
 - `src/ProjectsPage.jsx`: the project list and progress bars
@@ -220,3 +219,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Daily planning card for overdue tasks | From the original layout; Red's choice |
 | 2026-12-04 | Private GitHub copy of the code | Off-computer copy of the code; Red approved |
 | 2026-12-04 | Second backup folder, reminders, quick add, search everything, checklists | Red's choice of 5 suggestions; adds Tauri's official dialog, notification and global-shortcut plugins |
+| 2026-12-04 | Dark-only look: crimson-rose sidebar, obsidian workspace, bordered cards, outlined destructive buttons | Red's reference screenshot and notes; cool rose to match cool grays |

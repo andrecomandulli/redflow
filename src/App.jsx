@@ -15,16 +15,18 @@ import { addDays } from "./calendar";
 import { weekStart } from "./week";
 import WeekChart, { weekTotals } from "./WeekChart";
 import { useCalendar } from "./useCalendar";
+import {
+  CalendarIcon, DashboardIcon, Logo, NotesIcon, PlusIcon, ProjectIcon, ProjectsIcon, SearchIcon, SettingsIcon, TasksIcon,
+  WarningIcon,
+} from "./icons";
 import "./App.css";
 
 const OWNER_NAME = "Red";
 const VIEWS = ["Dashboard", "My tasks", "Calendar", "Projects", "Notes"];
-
-function initialTheme() {
-  const saved = localStorage.getItem("theme");
-  if (saved === "light" || saved === "dark") return saved;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
+const ICONS = {
+  Dashboard: DashboardIcon, "My tasks": TasksIcon, Calendar: CalendarIcon, Projects: ProjectsIcon, Notes: NotesIcon,
+  Settings: SettingsIcon,
+};
 
 function greeting(now) {
   const hour = now.getHours();
@@ -57,7 +59,6 @@ function groupTasks(tasks, today) {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState(initialTheme);
   // One of VIEWS, "Settings", or a project's id while that project is open.
   const [view, setView] = useState("Dashboard");
   const [now, setNow] = useState(() => new Date());
@@ -78,11 +79,6 @@ export default function App() {
   const focusNewTask = useRef(false);
   const calendar = useCalendar(setError);
   const today = toDay(now);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("theme", theme);
-  }, [theme]);
 
   // Keeps the date, greeting and overdue labels right when the app stays open.
   useEffect(() => {
@@ -377,30 +373,23 @@ export default function App() {
     return `${openTotal} open ${openTotal === 1 ? "task" : "tasks"}.`;
   }
 
-  const navButton = (id, name) => (
-    <button key={id} className="nav-item" aria-current={view === id ? "page" : undefined} onClick={() => go(id)}>
-      <span className="nav-name">{name}</span>
-    </button>
-  );
+  const navButton = (id, name) => {
+    const NavIcon = ICONS[id] ?? ProjectIcon;
+    return (
+      <button key={id} className="nav-item" aria-current={view === id ? "page" : undefined} onClick={() => go(id)}>
+        <NavIcon />
+        <span className="nav-name">{name}</span>
+      </button>
+    );
+  };
 
   const searchLabel = "Search everything";
 
   return (
     <div className="app">
       <nav className="sidebar" aria-label="Main">
-        <div className="app-name">Redflow</div>
-        <button className="primary" onClick={startNewTask}>+ New task</button>
-        <input
-          ref={searchInput}
-          className="search"
-          type="search"
-          title="Ctrl+F"
-          onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-          aria-label={searchLabel}
-          placeholder={searchLabel}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <div className="app-name"><Logo />Redflow</div>
+        <button className="primary" onClick={startNewTask}><PlusIcon />New task</button>
         {VIEWS.map((name) => navButton(name, name))}
         {projects.some((p) => !p.archived) && <div className="nav-heading">Active projects</div>}
         {projects.filter((p) => !p.archived || p.id === view).map((p) => navButton(p.id, p.name))}
@@ -416,12 +405,23 @@ export default function App() {
             <h1>{found ? "Search" : project ? project.name : view === "Dashboard" ? `${greeting(now)}, ${OWNER_NAME}` : view}</h1>
             <div className="muted">{subtitle()}</div>
           </div>
-          <button className="secondary" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-            {theme === "dark" ? "Switch to light" : "Switch to dark"}
-          </button>
+          <div className="search-box">
+            <SearchIcon />
+            <input
+              ref={searchInput}
+              className="search"
+              type="search"
+              title="Ctrl+F"
+              onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+              aria-label={searchLabel}
+              placeholder={searchLabel}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
         </header>
 
-        {error && <div className="error" role="alert">{error}</div>}
+        {error && <div className="error" role="alert"><WarningIcon /><span>{error}</span></div>}
 
         {!found && view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} week={week} />}
         {!found && view === "Dashboard" && tasks && <OverduePlan tasks={tasks} today={today} onUpdate={updateTask} />}
