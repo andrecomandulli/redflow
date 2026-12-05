@@ -7,6 +7,7 @@ import { toDay } from "./dates";
 import NotesPage, { NoteList } from "./NotesPage";
 import OverduePlan from "./OverduePlan";
 import ProjectsPage, { Progress } from "./ProjectsPage";
+import SearchResults, { searchAll } from "./SearchResults";
 import SettingsPage from "./SettingsPage";
 import SummaryCards from "./SummaryCards";
 import TaskRow from "./TaskRow";
@@ -71,6 +72,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const newTaskInput = useRef(null);
+  const searchInput = useRef(null);
   const focusNewTask = useRef(false);
   const calendar = useCalendar(setError);
   const today = toDay(now);
@@ -84,6 +86,19 @@ export default function App() {
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Ctrl+F or Ctrl+K jumps to the search box.
+  useEffect(() => {
+    function onKey(event) {
+      if ((event.ctrlKey || event.metaKey) && ["f", "k"].includes(event.key.toLowerCase())) {
+        event.preventDefault();
+        searchInput.current?.focus();
+        searchInput.current?.select();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useEffect(() => {
@@ -275,7 +290,15 @@ export default function App() {
     );
   }
 
+  const found = search ? searchAll(search, { tasks: all, projects, notes, events: calendar.events }) : null;
+
   function page() {
+    if (found) {
+      return (
+        <SearchResults found={found} today={today} calendar={calendar} renderTasks={list}
+          onOpenProject={(p) => go(p.id)} onOpenNote={goToNote} />
+      );
+    }
     if (view === "Dashboard") return dashboard();
     if (view === "Projects") {
       return (
@@ -326,6 +349,10 @@ export default function App() {
 
   function subtitle() {
     if (!tasks) return null;
+    if (found) {
+      const n = found.tasks.length + found.projects.length + found.notes.length + found.events.length;
+      return `${n} ${n === 1 ? "result" : "results"} for "${query.trim()}".`;
+    }
     if (project) return <Progress project={project} />;
     if (view === "Dashboard") return summaryText(forToday.length, openToday);
     if (view === "Projects") {
@@ -344,7 +371,7 @@ export default function App() {
     </button>
   );
 
-  const searchLabel = `Search ${["Calendar", "Projects", "Notes"].includes(view) ? view.toLowerCase() : "tasks"}`;
+  const searchLabel = "Search everything";
 
   return (
     <div className="app">
@@ -352,8 +379,11 @@ export default function App() {
         <div className="app-name">Redflow</div>
         <button className="primary" onClick={startNewTask}>+ New task</button>
         <input
+          ref={searchInput}
           className="search"
           type="search"
+          title="Ctrl+F"
+          onKeyDown={(e) => e.key === "Escape" && setQuery("")}
           aria-label={searchLabel}
           placeholder={searchLabel}
           value={query}
@@ -371,7 +401,7 @@ export default function App() {
             <div className="muted">
               {now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
             </div>
-            <h1>{project ? project.name : view === "Dashboard" ? `${greeting(now)}, ${OWNER_NAME}` : view}</h1>
+            <h1>{found ? "Search" : project ? project.name : view === "Dashboard" ? `${greeting(now)}, ${OWNER_NAME}` : view}</h1>
             <div className="muted">{subtitle()}</div>
           </div>
           <button className="secondary" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
@@ -381,11 +411,11 @@ export default function App() {
 
         {error && <div className="error" role="alert">{error}</div>}
 
-        {view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} week={week} />}
-        {view === "Dashboard" && tasks && <OverduePlan tasks={tasks} today={today} onUpdate={updateTask} />}
-        {view === "Dashboard" && <TodayEvents calendar={calendar} today={today} />}
+        {!found && view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} week={week} />}
+        {!found && view === "Dashboard" && tasks && <OverduePlan tasks={tasks} today={today} onUpdate={updateTask} />}
+        {!found && view === "Dashboard" && <TodayEvents calendar={calendar} today={today} />}
         {page()}
-        {view === "Dashboard" && tasks && <WeekChart week={week} today={today} />}
+        {!found && view === "Dashboard" && tasks && <WeekChart week={week} today={today} />}
       </main>
     </div>
   );
