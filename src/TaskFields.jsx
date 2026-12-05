@@ -11,7 +11,8 @@ export default function TaskFields({ values, projects, canRepeat = true, onChang
   const set = (change) => onChange({ ...values, ...change });
   return (
     <>
-      {projects.length > 0 && (
+      {/* An archived project stays listed only for a task that is already in it. */}
+      {projects.some((p) => !p.archived || p.id === values.projectId) && (
         <select
           className="project-select"
           aria-label="Project"
@@ -19,7 +20,7 @@ export default function TaskFields({ values, projects, canRepeat = true, onChang
           onChange={(e) => set({ projectId: e.target.value ? Number(e.target.value) : null })}
         >
           <option value="">No project</option>
-          {projects.map((project) => (
+          {projects.filter((p) => !p.archived || p.id === values.projectId).map((project) => (
             <option key={project.id} value={project.id}>{project.name}</option>
           ))}
         </select>

@@ -192,6 +192,9 @@ export default function App() {
   const renameProject = (project, name) =>
     change("rename_project", { id: project.id, name }, "Could not rename the project.");
 
+  const archiveProject = (project, archived) =>
+    change("set_project_archived", { id: project.id, archived }, "Could not archive the project.");
+
   const deleteProject = (project) =>
     change("delete_project", { id: project.id }, "Could not delete the project.");
 
@@ -281,6 +284,7 @@ export default function App() {
           onAdd={addProject}
           onOpen={(p) => go(p.id)}
           onRename={renameProject}
+          onArchive={archiveProject}
           onDelete={deleteProject}
         />
       );
@@ -323,7 +327,10 @@ export default function App() {
     if (!tasks) return null;
     if (project) return <Progress project={project} />;
     if (view === "Dashboard") return summaryText(forToday.length, openToday);
-    if (view === "Projects") return `${projects.length} ${projects.length === 1 ? "project" : "projects"}.`;
+    if (view === "Projects") {
+      const active = projects.filter((p) => !p.archived).length;
+      return `${active} active ${active === 1 ? "project" : "projects"}.`;
+    }
     if (view === "Calendar") return "Events, and tasks with a due date.";
     if (view === "Settings") return null;
     if (view === "Notes") return `${notes.length} ${notes.length === 1 ? "note" : "notes"}.`;
@@ -352,8 +359,8 @@ export default function App() {
           onChange={(e) => setQuery(e.target.value)}
         />
         {VIEWS.map((name) => navButton(name, name))}
-        {projects.length > 0 && <div className="nav-heading">Active projects</div>}
-        {projects.map((p) => navButton(p.id, p.name))}
+        {projects.some((p) => !p.archived) && <div className="nav-heading">Active projects</div>}
+        {projects.filter((p) => !p.archived || p.id === view).map((p) => navButton(p.id, p.name))}
         <div className="nav-bottom">{navButton("Settings", "Settings")}</div>
       </nav>
 

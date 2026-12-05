@@ -138,6 +138,12 @@ fn rename_project(db: State<Db>, id: i64, name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn set_project_archived(db: State<Db>, id: i64, archived: bool) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(db::set_project_archived(&conn, id, archived))
+}
+
+#[tauri::command]
 fn delete_project(db: State<Db>, id: i64) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     require_found(db::delete_project(&conn, id))
@@ -280,6 +286,7 @@ pub fn run() {
             add_project,
             rename_project,
             delete_project,
+            set_project_archived,
             list_notes,
             get_note,
             add_note,

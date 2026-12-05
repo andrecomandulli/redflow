@@ -15,7 +15,7 @@ Instructions for AI agents working on this project.
 - Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, summary cards, notes with text formatting, sticky notes, and Google Calendar.
 - Closing the window hides the app in the system tray. Quit is in the tray menu.
 - Deleting a project keeps its tasks, without a project. Project names must be different from each other.
-- The sidebar lists every project. There is no way to archive a finished one yet.
+- Projects can be archived and brought back on the Projects page. An archived project keeps its tasks and notes but leaves the sidebar and the project pickers (it stays listed for a task or note already in it).
 - Summary cards: Active (all unfinished), Completed today, Overdue, Upcoming (due after today), Done this week (with last week's total).
 - The dashboard ends with "Finished this week": bars of tasks finished each day, Sunday to Saturday, with a hover label and a hidden table for screen readers. Each finish of a repeating task counts.
 - Notes save automatically half a second after typing stops, and when the note closes or the app loses focus. A note can link to one project or one task. Deleting that project or task keeps the note.
@@ -207,3 +207,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Daily local backups, 14 kept, with restore | Red's choice; protects against mistakes and damaged files |
 | 2026-12-04 | Weekly chart: one red bar series, no chart library | Red's choice; keeps dependencies few |
 | 2026-12-04 | Events keep Google colors and invitation answers | Red asked for a view closer to Google Calendar |
+| 2026-12-04 | Archive projects instead of only deleting them | Keeps finished work out of the way without losing it |

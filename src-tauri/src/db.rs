@@ -41,6 +41,8 @@ pub struct Project {
     pub name: String,
     pub total: i64,
     pub done: i64,
+    /// Archived projects keep their tasks but leave the sidebar and the project pickers.
+    pub archived: bool,
 }
 
 /// Creates the tables on first run. `user_version` records the layout version,
@@ -172,6 +174,14 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              ALTER TABLE events ADD COLUMN response TEXT;
              ALTER TABLE events ADD COLUMN color TEXT NOT NULL DEFAULT '';
              PRAGMA user_version = 8;
+             COMMIT;",
+        )?;
+    }
+    if version < 9 {
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE projects ADD COLUMN archived_at TEXT;
+             PRAGMA user_version = 9;
              COMMIT;",
         )?;
     }
@@ -353,12 +363,12 @@ pub fn delete(conn: &Connection, id: i64) -> Result<bool> {
 /// Every project by name, with counts that include all of its tasks.
 pub fn list_projects(conn: &Connection) -> Result<Vec<Project>> {
     let mut stmt = conn.prepare(
-        "SELECT p.id, p.name, count(t.id), count(t.completed_at)
+        "SELECT p.id, p.name, count(t.id), count(t.completed_at), p.archived_at IS NOT NULL
          FROM projects p LEFT JOIN tasks t ON t.project_id = p.id
          GROUP BY p.id ORDER BY p.name",
     )?;
     let rows = stmt.query_map([], |row| {
-        Ok(Project { id: row.get(0)?, name: row.get(1)?, total: row.get(2)?, done: row.get(3)? })
+        Ok(Project { id: row.get(0)?, name: row.get(1)?, total: row.get(2)?, done: row.get(3)?, archived: row.get(4)? })
     })?;
     rows.collect()
 }
@@ -371,6 +381,15 @@ pub fn add_project(conn: &Connection, name: &str) -> Result<()> {
 /// Returns false when no project has that id.
 pub fn rename_project(conn: &Connection, id: i64, name: &str) -> Result<bool> {
     let changed = conn.execute("UPDATE projects SET name = ?2 WHERE id = ?1", params![id, name])?;
+    Ok(changed == 1)
+}
+
+/// Returns false when no project has that id.
+pub fn set_project_archived(conn: &Connection, id: i64, archived: bool) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE projects SET archived_at = CASE WHEN ?2 THEN coalesce(archived_at, CURRENT_TIMESTAMP) END WHERE id = ?1",
+        params![id, archived],
+    )?;
     Ok(changed == 1)
 }
 
@@ -581,6 +600,20 @@ mod tests {
         assert_eq!(tasks.len(), 3);
         assert!(tasks.iter().all(|t| t.project_id.is_none()));
         assert!(add(&conn, &details("lost", 2, None, Some(1))).is_err());
+    }
+
+    #[test]
+    fn archiving_keeps_the_project_and_its_tasks() {
+        let conn = test_db();
+        add_project(&conn, "Old").unwrap();
+        add(&conn, &details("left over", 2, None, Some(1))).unwrap();
+        assert!(set_project_archived(&conn, 1, true).unwrap());
+        let project = list_projects(&conn).unwrap().remove(0);
+        assert!(project.archived && project.total == 1);
+        assert_eq!(list(&conn).unwrap()[0].project_id, Some(1));
+        assert!(set_project_archived(&conn, 1, false).unwrap());
+        assert!(!list_projects(&conn).unwrap()[0].archived);
+        assert!(!set_project_archived(&conn, 9, true).unwrap());
     }
 
     #[test]

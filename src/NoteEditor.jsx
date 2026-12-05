@@ -7,6 +7,7 @@ function LinkSelect({ values, linkName, projects, tasks, onChange }) {
   const { projectId, taskId } = values;
   const value = projectId ? `project:${projectId}` : taskId ? `task:${taskId}` : "";
   const openTasks = tasks.filter((t) => !t.done || t.id === taskId);
+  const shownProjects = projects.filter((p) => !p.archived || p.id === projectId);
   // An older finished task may no longer be in the list.
   const missing = taskId && !openTasks.some((t) => t.id === taskId);
 
@@ -21,9 +22,9 @@ function LinkSelect({ values, linkName, projects, tasks, onChange }) {
   return (
     <select aria-label="Linked to" value={value} onChange={choose}>
       <option value="">Not linked</option>
-      {projects.length > 0 && (
+      {shownProjects.length > 0 && (
         <optgroup label="Projects">
-          {projects.map((p) => <option key={p.id} value={`project:${p.id}`}>{p.name}</option>)}
+          {shownProjects.map((p) => <option key={p.id} value={`project:${p.id}`}>{p.name}</option>)}
         </optgroup>
       )}
       {(openTasks.length > 0 || missing) && (

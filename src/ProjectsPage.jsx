@@ -11,7 +11,7 @@ export function Progress({ project }) {
   );
 }
 
-function ProjectRow({ project, onOpen, onRename, onDelete }) {
+function ProjectRow({ project, onOpen, onRename, onArchive, onDelete }) {
   const row = useRowMode();
   const [name, setName] = useState("");
 
@@ -62,13 +62,17 @@ function ProjectRow({ project, onOpen, onRename, onDelete }) {
       <div className="row">
         <button className="project-link" onClick={() => onOpen(project)}>{project.name}</button>
         <Progress project={project} />
+        <button className="quiet" aria-label={`${project.archived ? "Bring back" : "Archive"} ${project.name}`}
+          onClick={() => onArchive(project, !project.archived)}>
+          {project.archived ? "Bring back" : "Archive"}
+        </button>
         <RowButtons row={row} name={project.name} onEdit={startEdit} />
       </div>
     </li>
   );
 }
 
-export default function ProjectsPage({ projects, searching, onAdd, onOpen, onRename, onDelete }) {
+export default function ProjectsPage({ projects, searching, onAdd, onOpen, onRename, onArchive, onDelete }) {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const input = useRef(null);
@@ -104,10 +108,20 @@ export default function ProjectsPage({ projects, searching, onAdd, onOpen, onRen
         <button className="secondary" type="submit" disabled={saving}>Add</button>
       </form>
       <ul>
-        {projects.map((project) => (
-          <ProjectRow key={project.id} project={project} onOpen={onOpen} onRename={onRename} onDelete={remove} />
+        {projects.filter((p) => !p.archived).map((project) => (
+          <ProjectRow key={project.id} project={project} onOpen={onOpen} onRename={onRename} onArchive={onArchive} onDelete={remove} />
         ))}
       </ul>
+      {projects.some((p) => p.archived) && (
+        <div className="group">
+          <h2>Archived <span className="muted count">{projects.filter((p) => p.archived).length}</span></h2>
+          <ul>
+            {projects.filter((p) => p.archived).map((project) => (
+              <ProjectRow key={project.id} project={project} onOpen={onOpen} onRename={onRename} onArchive={onArchive} onDelete={remove} />
+            ))}
+          </ul>
+        </div>
+      )}
       {searching && projects.length === 0 && <div className="muted">No projects match your search.</div>}
     </section>
   );
