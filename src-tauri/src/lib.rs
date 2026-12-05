@@ -4,6 +4,7 @@ mod db;
 mod google;
 mod google_commands;
 mod notes;
+mod reminders;
 mod settings;
 mod sticky;
 mod tray;
@@ -16,6 +17,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 struct Db(Mutex<Connection>);
@@ -35,6 +37,9 @@ struct ExtraCopies {
 }
 
 struct ExtraStatus(Mutex<ExtraCopies>);
+
+/// How often reminders are looked for.
+const REMINDER_CHECK: Duration = Duration::from_secs(30);
 
 /// How often a running app checks whether today's daily copy exists.
 const BACKUP_CHECK: Duration = Duration::from_secs(60 * 60);
@@ -308,6 +313,66 @@ fn keep_daily_backups(app: AppHandle) {
     });
 }
 
+fn notify(app: &AppHandle, reminder: &reminders::Reminder) -> Result<(), String> {
+    app.notification().builder().title(&reminder.title).body(&reminder.body).show().map_err(|e| e.to_string())
+}
+
+/// Sends reminders while the app runs, also with the window closed.
+fn send_reminders(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        let due = with_db(&app, |conn| {
+            let (local, utc): (String, String) = conn.query_row(
+                "SELECT strftime('%Y-%m-%d %H:%M', 'now', 'localtime'), datetime('now')",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            let mut due: Vec<_> = reminders::due_tasks_reminder(conn, &local)?.into_iter().collect();
+            due.extend(reminders::due_event_reminders(conn, &utc)?);
+            Ok(due)
+        });
+        match due {
+            Ok(due) => {
+                for reminder in &due {
+                    if let Err(e) = notify(&app, reminder) {
+                        eprintln!("Could not show a reminder: {e}");
+                    }
+                }
+            }
+            Err(e) => eprintln!("Could not check reminders: {e}"),
+        }
+        std::thread::sleep(REMINDER_CHECK);
+    });
+}
+
+#[tauri::command]
+fn reminder_choices(db: State<Db>) -> Result<reminders::Choices, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    reminders::choices(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn save_reminder_choices(db: State<Db>, choices: reminders::Choices) -> Result<(), String> {
+    if choices.task_time.as_deref().is_some_and(|t| !reminders::is_valid_time(t)) {
+        return Err("That time isn't valid.".into());
+    }
+    if choices.event_minutes.is_some_and(|m| !reminders::EVENT_MINUTES.contains(&m)) {
+        return Err("That number of minutes isn't available.".into());
+    }
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    reminders::save_choices(&conn, &choices).map_err(|e| e.to_string())
+}
+
+/// Shows today's task reminder now, so the user can see what reminders look like.
+#[tauri::command]
+fn test_reminder(app: AppHandle) -> Result<(), String> {
+    let reminder = with_db(&app, |conn| {
+        let today: String = conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0))?;
+        reminders::tasks_reminder(conn, &today)
+    })?
+    .unwrap_or(reminders::Reminder { title: "Redflow reminders are on".into(), body: "Nothing is due today.".into() });
+    notify(&app, &reminder)
+}
+
 // These are async because creating a window in a normal command freezes on Windows.
 #[tauri::command]
 async fn open_sticky(app: AppHandle, id: i64) -> Result<(), String> {
@@ -330,6 +395,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_window(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -339,6 +405,7 @@ pub fn run() {
             app.manage(Backups(backup::folder(&dir)));
             app.manage(ExtraStatus(Mutex::new(ExtraCopies::default())));
             keep_daily_backups(app.handle().clone());
+            send_reminders(app.handle().clone());
             app.manage(google::Google::new(&app.config().identifier));
             tray::create(app)?;
             sticky::restore(app.handle());
@@ -378,6 +445,9 @@ pub fn run() {
             restore_backup,
             open_backups_folder,
             extra_backup_status,
+            reminder_choices,
+            save_reminder_choices,
+            test_reminder,
             choose_extra_backup_folder,
             stop_extra_backup_folder,
             open_extra_backup_folder,

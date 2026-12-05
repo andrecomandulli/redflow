@@ -1,5 +1,6 @@
 import { useState } from "react";
 import BackupsCard from "./BackupsCard";
+import RemindersCard from "./RemindersCard";
 import { SyncState } from "./CalendarPage";
 import { ConfirmDelete, useRowMode } from "./rows";
 
@@ -95,6 +96,7 @@ export default function SettingsPage({ calendar, onError }) {
 
   return (
     <>
+    <RemindersCard onError={onError} calendarConnected={calendar.signed_in} />
     <section className="card" aria-labelledby="google-heading">
       <h2 id="google-heading">Google Calendar</h2>
       {body()}
