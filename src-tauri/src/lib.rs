@@ -9,6 +9,7 @@ mod reminders;
 mod settings;
 mod sticky;
 mod tray;
+mod updates;
 
 use db::TaskDetails;
 use notes::{Note, NoteDetails};
@@ -411,6 +412,21 @@ fn test_reminder(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+async fn check_for_update(app: AppHandle) -> Result<Option<updates::Available>, String> {
+    updates::check(&app).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    updates::install(&app).await
+}
+
+#[tauri::command]
 fn quick_add_status(app: AppHandle) -> quick_add::Shortcut {
     quick_add::status(&app)
 }
@@ -450,6 +466,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -460,6 +477,8 @@ pub fn run() {
             app.manage(ExtraStatus(Mutex::new(ExtraCopies::default())));
             keep_daily_backups(app.handle().clone());
             send_reminders(app.handle().clone());
+            app.manage(updates::Pending::default());
+            updates::keep_checking(app.handle().clone());
             app.manage(google::Google::new(&app.config().identifier));
             tray::create(app)?;
             quick_add::create(app)?;
@@ -510,6 +529,9 @@ pub fn run() {
             save_reminder_choices,
             test_reminder,
             quick_add_status,
+            app_version,
+            check_for_update,
+            install_update,
             hide_quick_add,
             tasks_changed,
             choose_extra_backup_folder,

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Redflow",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "identifier": "com.taskdashboard.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -30,6 +30,18 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ2RTBDRDVCMDI1QjZCRTcKUldUbmExc0NXODNnMWlsWnBOMDdhYXZXcEsyYlFaUGl1cytmR3ZEM05ta0lvK3ZwT1AxelVLNkoK",
+      "endpoints": [
+        "https://github.com/andrecomandulli/redflow/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

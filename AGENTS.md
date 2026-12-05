@@ -35,6 +35,8 @@ Instructions for AI agents working on this project.
 - Quick add: Ctrl+Shift+Space (Cmd on a Mac) in any program opens a small always-on-top box (window `quick-add`, made hidden at start). Enter adds the task with no date, today or tomorrow; Esc or clicking elsewhere hides it. Also in the tray menu. If another program owns the keys, Settings says so.
 - The sidebar search looks through everything: tasks (including their checklist steps), projects, notes and calendar events, shown together on a Search page. Ctrl+F or Ctrl+K jumps to it; Esc clears it.
 - A task can hold a checklist of steps (the `task_steps` table). The row shows "done/total"; deleting the task deletes its steps. When a repeating task moves to its next date, its steps are unticked.
+- Automatic updates (from 0.4.1): Redflow checks GitHub's latest release 20 seconds after it starts and every 6 hours (`updates.rs`), shows "Redflow X is ready" with "Install and restart" or "Later", and has an Updates card in Settings. It installs only files signed with Red's private key, which lives in `%USERPROFILE%.tauriedflow-updater.key` (no password), never in the project. The public key is in `tauri.conf.json`. If the private key is lost, installed copies can't be updated and must be reinstalled by hand, so Red keeps a backup of it. Copies older than 0.4.1 have no updater: install 0.4.1 by hand once.
+- To release: raise "version" in `src-tauri/tauri.conf.json`, commit, then run `node scripts/release.mjs --notes "What changed"` to build and check, and add `--publish` to create the GitHub release (installer plus `latest.json`). Publish only when Red asks. Development builds can test against a pretend server with `REDFLOW_UPDATE_URL`.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
 - Latest installer: 0.4.0 (2026-12-04), the first named Redflow: new look, repeating tasks, backups (with a second folder), reminders, quick add, search everything, checklists, archiving and daily planning. In `src-tauri/target/release/bundle/nsis/Redflow_0.4.0_x64-setup.exe`. 0.3.0 was the last named Task Dashboard.
 - The app is named Redflow. The identifier `com.taskdashboard.desktop`, the project folder and the program file keep the old name, so Red's data and Google sign-in stay where they are. The next installer installs as a new app named Redflow: Red must uninstall Task Dashboard and leave its "delete app data" box unticked, or both copies would share one database.
@@ -166,6 +168,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - `src/QuickAdd.jsx` and `src-tauri/src/quick_add.rs`: the quick add box, its window and key combination
 - `src/SearchResults.jsx`: searching everything
 - `src/Checklist.jsx`: the steps inside a task
+- `src/useUpdate.js`, `src/UpdatesCard.jsx`, `src-tauri/src/updates.rs` and `scripts/release.mjs`: automatic updates, and making a release
 - `src-tauri/src/calendar.rs`: the local copy of calendars and events, and its tests
 - `src-tauri/src/notes.rs`: note storage and its tests
 - `src-tauri/src/tray.rs`: the tray icon and its menu
@@ -222,3 +225,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Dark-only look: crimson-rose sidebar, obsidian workspace, bordered cards, outlined destructive buttons | Red's reference screenshot and notes; cool rose to match cool grays |
 | 2026-12-04 | Dark sidebar and the reference's charcoal, gray and coral colors | Red found the red sidebar off; colors measured from the reference |
 | 2026-12-04 | Main color #b13030 instead of coral | Red's choice; white text on it is also easier to read |
+| 2026-12-04 | Automatic updates from signed GitHub releases | Red's choice; repository made public for it; signed so only Red's builds install |

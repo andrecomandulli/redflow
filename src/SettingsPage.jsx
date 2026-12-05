@@ -1,6 +1,7 @@
 import { useState } from "react";
 import BackupsCard from "./BackupsCard";
 import RemindersCard from "./RemindersCard";
+import UpdatesCard from "./UpdatesCard";
 import { SyncState } from "./CalendarPage";
 import { ConfirmDelete, useRowMode } from "./rows";
 
@@ -74,7 +75,7 @@ function Connected({ calendar, row }) {
   );
 }
 
-export default function SettingsPage({ calendar, onError }) {
+export default function SettingsPage({ calendar, update, onError }) {
   const row = useRowMode();
 
   function body() {
@@ -110,6 +111,7 @@ export default function SettingsPage({ calendar, onError }) {
       )}
     </section>
     <BackupsCard onError={onError} />
+    <UpdatesCard update={update} />
     </>
   );
 }

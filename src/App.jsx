@@ -15,6 +15,8 @@ import { addDays } from "./calendar";
 import { weekStart } from "./week";
 import WeekChart, { weekTotals } from "./WeekChart";
 import { useCalendar } from "./useCalendar";
+import { useUpdate } from "./useUpdate";
+import { UpdateNotice } from "./UpdatesCard";
 import {
   CalendarIcon, DashboardIcon, Logo, NotesIcon, PlusIcon, ProjectIcon, ProjectsIcon, SearchIcon, SettingsIcon, TasksIcon,
   WarningIcon,
@@ -78,6 +80,7 @@ export default function App() {
   const searchInput = useRef(null);
   const focusNewTask = useRef(false);
   const calendar = useCalendar(setError);
+  const update = useUpdate();
   const today = toDay(now);
 
   // Keeps the date, greeting and overdue labels right when the app stays open.
@@ -321,7 +324,7 @@ export default function App() {
         />
       );
     }
-    if (view === "Settings") return <SettingsPage calendar={calendar} onError={setError} />;
+    if (view === "Settings") return <SettingsPage calendar={calendar} update={update} onError={setError} />;
     if (view === "Calendar") {
       return (
         <CalendarPage
@@ -421,6 +424,7 @@ export default function App() {
           </div>
         </header>
 
+        <UpdateNotice update={update} />
         {error && <div className="error" role="alert"><WarningIcon /><span>{error}</span></div>}
 
         {!found && view === "Dashboard" && tasks && <SummaryCards tasks={tasks} today={today} week={week} />}
