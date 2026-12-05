@@ -24,8 +24,9 @@ pub fn hide_on_close(window: &Window, event: &WindowEvent) {
 
 pub fn create(app: &App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Redflow", true, None::<&str>)?;
+    let quick = MenuItem::with_id(app, "quick-add", "Quick add a task", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &quick, &quit])?;
 
     let mut tray = TrayIconBuilder::new()
         .tooltip("Redflow")
@@ -33,6 +34,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_window(app),
+            "quick-add" => crate::quick_add::show(app),
             "quit" => app.exit(0),
             _ => {}
         })

@@ -503,3 +503,10 @@ legend { padding: 0; font-weight: 600; }
 
 /* Reminder settings. */
 .reminder-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* The quick add window: the whole window is the box. */
+.quick-add-body { margin: 0; overflow: hidden; background: var(--card); }
+.quick-add { box-sizing: border-box; height: 100vh; display: grid; align-content: center; gap: 10px; padding: 18px 20px;
+  border: 2px solid var(--accent); border-radius: 10px; }
+.quick-add-line { display: flex; gap: 8px; }
+.quick-add-line .title-input { flex: 1; min-width: 0; font-size: 1.05rem; }

@@ -109,8 +109,8 @@ export default function App() {
   useEffect(() => {
     const load = () => refresh().catch((e) => setError(`Could not load your tasks. ${e}`));
     load();
-    const stop = listen("notes-changed", load);
-    return () => { stop.then((unlisten) => unlisten()); };
+    const stops = ["notes-changed", "tasks-changed"].map((name) => listen(name, load));
+    return () => stops.forEach((stop) => stop.then((unlisten) => unlisten()));
   }, []);
 
   function go(next) {

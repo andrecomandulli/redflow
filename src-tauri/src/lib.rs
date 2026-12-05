@@ -4,6 +4,7 @@ mod db;
 mod google;
 mod google_commands;
 mod notes;
+mod quick_add;
 mod reminders;
 mod settings;
 mod sticky;
@@ -373,6 +374,23 @@ fn test_reminder(app: AppHandle) -> Result<(), String> {
     notify(&app, &reminder)
 }
 
+#[tauri::command]
+fn quick_add_status(app: AppHandle) -> quick_add::Shortcut {
+    quick_add::status(&app)
+}
+
+#[tauri::command]
+async fn hide_quick_add(app: AppHandle) {
+    quick_add::hide(&app)
+}
+
+/// Tells every window that the tasks changed, after one is added from quick add.
+#[tauri::command]
+fn tasks_changed(app: AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
+    app.emit("tasks-changed", ()).map_err(|e| e.to_string())
+}
+
 // These are async because creating a window in a normal command freezes on Windows.
 #[tauri::command]
 async fn open_sticky(app: AppHandle, id: i64) -> Result<(), String> {
@@ -408,12 +426,15 @@ pub fn run() {
             send_reminders(app.handle().clone());
             app.manage(google::Google::new(&app.config().identifier));
             tray::create(app)?;
+            quick_add::create(app)?;
             sticky::restore(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 tray::hide_on_close(window, event);
+            } else if window.label() == quick_add::LABEL {
+                quick_add::on_window_event(window, event);
             } else {
                 sticky::on_window_event(window, event);
             }
@@ -448,6 +469,9 @@ pub fn run() {
             reminder_choices,
             save_reminder_choices,
             test_reminder,
+            quick_add_status,
+            hide_quick_add,
+            tasks_changed,
             choose_extra_backup_folder,
             stop_extra_backup_folder,
             open_extra_backup_folder,

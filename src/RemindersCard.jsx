@@ -7,8 +7,10 @@ const MINUTES = [5, 10, 15, 30, 60];
 export default function RemindersCard({ onError, calendarConnected }) {
   const [choices, setChoices] = useState(null);
   const [sent, setSent] = useState(false);
+  const [shortcut, setShortcut] = useState(null);
 
   useEffect(() => {
+    invoke("quick_add_status").then(setShortcut).catch(() => {});
     invoke("reminder_choices").then(setChoices).catch((e) => onError(`Could not read the reminder settings. ${e}`));
   }, []);
 
@@ -36,7 +38,7 @@ export default function RemindersCard({ onError, calendarConnected }) {
   if (!choices) return null;
   return (
     <section className="card" aria-labelledby="reminders-heading">
-      <h2 id="reminders-heading">Reminders</h2>
+      <h2 id="reminders-heading">Reminders and quick add</h2>
       <div className="muted">
         Reminders come as Windows notifications while Redflow runs, also when its window is closed.
       </div>
@@ -59,6 +61,13 @@ export default function RemindersCard({ onError, calendarConnected }) {
         </select>
         {!calendarConnected && <span className="muted">Needs Google Calendar, below.</span>}
       </div>
+      {shortcut && (
+        <div className={shortcut.problem ? "warning" : "muted"}>
+          {shortcut.problem
+            ? `Quick add: another program already uses ${shortcut.keys}, so use "Quick add a task" in the Redflow tray menu instead.`
+            : `Quick add: press ${shortcut.keys} in any program to add a task.`}
+        </div>
+      )}
       <div className="calendar-bar">
         <button className="quiet" onClick={test}>Show a reminder now</button>
         {sent && <span className="muted" role="status">Sent. If nothing appeared, check that notifications are on for Redflow in Windows Settings.</span>}
