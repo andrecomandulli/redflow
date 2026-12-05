@@ -10,7 +10,7 @@ import ProjectsPage, { Progress } from "./ProjectsPage";
 import SearchResults, { searchAll } from "./SearchResults";
 import SettingsPage from "./SettingsPage";
 import SummaryCards from "./SummaryCards";
-import TaskRow from "./TaskRow";
+import TaskRow, { isEveryDay } from "./TaskRow";
 import { addDays } from "./calendar";
 import { weekStart } from "./week";
 import WeekChart, { weekTotals } from "./WeekChart";
@@ -55,7 +55,8 @@ function groupTasks(tasks, today) {
     ["Overdue", open.filter((t) => t.due_date && t.due_date < today)],
     ["Today", open.filter((t) => t.due_date === today)],
     ["Upcoming", open.filter((t) => t.due_date > today)],
-    ["No date", open.filter((t) => !t.due_date)],
+    ["Every day", open.filter(isEveryDay)],
+    ["No date", open.filter((t) => !t.due_date && !isEveryDay(t))],
     ["Completed", tasks.filter((t) => t.done)],
   ].filter(([, group]) => group.length > 0);
 }
@@ -122,6 +123,12 @@ export default function App() {
     setProjects(nextProjects);
     setNotes(nextNotes);
   }
+
+  // A new day brings back the daily tasks ticked yesterday.
+  const firstDay = useRef(today);
+  useEffect(() => {
+    if (today !== firstDay.current) refresh().catch((e) => setError(`Could not load your tasks. ${e}`));
+  }, [today]);
 
   // Loads everything, and again whenever a sticky note changes.
   useEffect(() => {

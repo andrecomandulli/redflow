@@ -72,8 +72,9 @@ fn name_some(names: &[String]) -> String {
 /// Unfinished tasks due today or earlier, as one reminder. None when there are none.
 pub fn tasks_reminder(conn: &Connection, today: &str) -> Result<Option<Reminder>> {
     let mut stmt = conn.prepare(
-        "SELECT title, due_date < ?1 FROM tasks
-         WHERE completed_at IS NULL AND due_date <= ?1 ORDER BY due_date, priority, id",
+        "SELECT title, coalesce(due_date < ?1, 0) FROM tasks
+         WHERE completed_at IS NULL AND (due_date <= ?1 OR (repeat = 'daily' AND due_date IS NULL))
+         ORDER BY due_date, priority, id",
     )?;
     let rows: Vec<(String, bool)> = stmt.query_map([today], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<_>>()?;
     if rows.is_empty() {
@@ -186,13 +187,14 @@ mod tests {
         conn.execute_batch(
             "INSERT INTO tasks (title, due_date) VALUES ('Late', '2026-12-01'), ('Call', '2026-12-04'),
                     ('Later', '2026-12-05'), ('No date', NULL);
+             INSERT INTO tasks (title, repeat) VALUES ('Stretch', 'daily');
              INSERT INTO tasks (title, due_date, completed_at) VALUES ('Done', '2026-12-04', CURRENT_TIMESTAMP);",
         )
         .unwrap();
         assert_eq!(due_tasks_reminder(&conn, "2026-12-04 08:59").unwrap(), None);
         let reminder = due_tasks_reminder(&conn, "2026-12-04 09:00").unwrap().unwrap();
-        assert_eq!(reminder.title, "2 tasks for today, 1 overdue");
-        assert_eq!(reminder.body, "Late and Call");
+        assert_eq!(reminder.title, "3 tasks for today, 1 overdue");
+        assert_eq!(reminder.body, "Stretch, Late and Call");
         assert_eq!(due_tasks_reminder(&conn, "2026-12-04 15:00").unwrap(), None);
         assert!(due_tasks_reminder(&conn, "2026-12-05 09:01").unwrap().is_some());
     }

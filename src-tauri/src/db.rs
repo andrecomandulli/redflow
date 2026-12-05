@@ -325,6 +325,28 @@ fn next_due(conn: &Connection, repeat: &str, due: &str, day: i64, today: &str) -
     conn.query_row(sql, params![due, day, today], |row| row.get(0))
 }
 
+/// Brings back daily tasks without a date that were finished before today: each one leaves a
+/// finished copy for that day (so the weekly counts keep it) and opens again, with its checklist unticked.
+pub fn reopen_daily(conn: &Connection, today: &str) -> Result<usize> {
+    let tx = conn.unchecked_transaction()?;
+    let finished = "repeat = 'daily' AND due_date IS NULL AND completed_at IS NOT NULL
+                    AND date(completed_at, 'localtime') < ?1";
+    tx.execute(
+        &format!(
+            "INSERT INTO tasks (title, priority, project_id, completed_at, repeat_of)
+             SELECT title, priority, project_id, completed_at, id FROM tasks WHERE {finished}"
+        ),
+        params![today],
+    )?;
+    tx.execute(
+        &format!("UPDATE task_steps SET done = 0 WHERE task_id IN (SELECT id FROM tasks WHERE {finished})"),
+        params![today],
+    )?;
+    let reopened = tx.execute(&format!("UPDATE tasks SET completed_at = NULL WHERE {finished}"), params![today])?;
+    tx.commit()?;
+    Ok(reopened)
+}
+
 /// Finishes or reopens a task. Returns false when no task has that id.
 ///
 /// Finishing a repeating task leaves a finished copy behind and moves the task itself to
@@ -487,6 +509,31 @@ mod tests {
 
     fn titles(conn: &Connection) -> Vec<String> {
         list(conn).unwrap().into_iter().map(|t| t.title).collect()
+    }
+
+    #[test]
+    fn daily_tasks_without_a_date_come_back_each_day() {
+        let conn = test_db();
+        add(&conn, &TaskDetails { repeat: Some("daily".into()), ..details("Stretch", 2, None, None) }).unwrap();
+        let id = list(&conn).unwrap()[0].id;
+        add_step(&conn, id, "Neck").unwrap();
+        let step = list_steps(&conn).unwrap()[0].id;
+        set_step_done(&conn, step, true).unwrap();
+
+        assert!(set_done(&conn, id, true, None).unwrap());
+        conn.execute("UPDATE tasks SET completed_at = '2026-12-03 10:00:00' WHERE id = ?1", [id]).unwrap();
+        // Ticked today: nothing changes until tomorrow.
+        assert_eq!(reopen_daily(&conn, "2026-12-03").unwrap(), 0);
+        assert_eq!(reopen_daily(&conn, "2026-12-04").unwrap(), 1);
+
+        let tasks = list(&conn).unwrap();
+        let open = tasks.iter().find(|t| t.id == id).unwrap();
+        assert!(!open.done && open.due_date.is_none() && open.repeat.as_deref() == Some("daily"));
+        let copy = tasks.iter().find(|t| t.id != id).unwrap();
+        assert!(copy.done && copy.repeat.is_none());
+        assert_eq!(completed_per_day(&conn, "2026-12-01", "2026-12-31").unwrap().len(), 1);
+        assert!(!list_steps(&conn).unwrap()[0].done);
+        assert_eq!(reopen_daily(&conn, "2026-12-04").unwrap(), 0);
     }
 
     #[test]

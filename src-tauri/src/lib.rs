@@ -80,8 +80,9 @@ fn check_details(conn: &Connection, mut task: TaskDetails) -> Result<TaskDetails
         if !db::REPEATS.contains(&repeat.as_str()) {
             return Err("That repeat isn't valid.".into());
         }
-        if task.due_date.is_none() {
-            return Err("A repeating task needs a due date.".into());
+        // A daily task may have no date: it is then for every day.
+        if task.due_date.is_none() && repeat != "daily" {
+            return Err("A weekly or monthly task needs a due date.".into());
         }
     }
     Ok(task)
@@ -106,6 +107,8 @@ fn require_found(result: rusqlite::Result<bool>) -> Result<(), String> {
 #[tauri::command]
 fn list_tasks(db: State<Db>) -> Result<Vec<db::Task>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let today: String = conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    db::reopen_daily(&conn, &today).map_err(|e| e.to_string())?;
     db::list(&conn).map_err(|e| e.to_string())
 }
 
