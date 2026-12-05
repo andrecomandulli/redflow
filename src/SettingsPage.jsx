@@ -1,4 +1,5 @@
 import { useState } from "react";
+import BackupsCard from "./BackupsCard";
 import { SyncState } from "./CalendarPage";
 import { ConfirmDelete, useRowMode } from "./rows";
 
@@ -72,7 +73,7 @@ function Connected({ calendar, row }) {
   );
 }
 
-export default function SettingsPage({ calendar }) {
+export default function SettingsPage({ calendar, onError }) {
   const row = useRowMode();
 
   function body() {
@@ -93,6 +94,7 @@ export default function SettingsPage({ calendar }) {
   }
 
   return (
+    <>
     <section className="card" aria-labelledby="google-heading">
       <h2 id="google-heading">Google Calendar</h2>
       {body()}
@@ -105,5 +107,7 @@ export default function SettingsPage({ calendar }) {
         />
       )}
     </section>
+    <BackupsCard onError={onError} />
+    </>
   );
 }

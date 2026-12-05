@@ -25,7 +25,8 @@ Instructions for AI agents working on this project.
 - Event colors are the calendar's color. Single-event colors and unanswered invitations are not shown as in Google: that needs new columns.
 - Google holds the original events. The database keeps a copy (31 days back, 366 ahead) for offline viewing. It is refreshed at start, every 5 minutes and when the app gets focus. Changing events needs the internet.
 - Editing or deleting a repeating event affects only that day. Guests are not emailed. Events Red can't change show "Open in Google".
-- Settings holds the Google Calendar connection.
+- Settings holds the Google Calendar connection and Backups.
+- Backups: copies of the database in `backups` next to `tasks.db` (`daily-YYYY-MM-DD.db`, `manual-…`, `before-restore-…`). One daily copy at start and checked hourly, 14 kept; 10 made by hand; 5 made before a restore. Restore checks the copy, saves the current data, replaces it and restarts the app. All on this computer: copying the folder elsewhere is up to Red.
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
 - Latest installer: 0.3.0 (2026-12-04), the first with Google Calendar, still named Task Dashboard.
@@ -154,6 +155,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - `src/useCalendar.js` and `src/calendar.js`: when to sync, and event dates and times
 - `src/SettingsPage.jsx`: connecting Google and choosing calendars
 - `src-tauri/src/google.rs` and `google_commands.rs`: sign-in and talking to Google, and the commands the screen calls
+- `src/BackupsCard.jsx` and `src-tauri/src/backup.rs`: the Backups card, and making, pruning and restoring copies
 - `src-tauri/src/calendar.rs`: the local copy of calendars and events, and its tests
 - `src-tauri/src/notes.rs`: note storage and its tests
 - `src-tauri/src/tray.rs`: the tray icon and its menu
@@ -166,7 +168,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 ## Open decisions
 
 - [ ] How Mac builds are made and whether to pay for Apple signing
-- [ ] How to back up and export data
+- [ ] How to export data, and whether backups should also go off this computer
 - [ ] Other integrations (for example Trello)
 - [ ] If the app is shared: whether each person sets up their own Google project
 - [ ] Which productivity measures to track
@@ -200,3 +202,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Crimson colors, amber for warnings | Red's choice; red warnings would blend in |
 | 2026-12-04 | Repeating tasks move forward and leave a finished copy | Keeps notes linked and history counted |
 | 2026-12-04 | Redflow logo: the Bleed R on crimson | Red's choice; replaced a tick icon Red disliked |
+| 2026-12-04 | Daily local backups, 14 kept, with restore | Red's choice; protects against mistakes and damaged files |

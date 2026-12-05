@@ -1,3 +1,4 @@
+mod backup;
 mod calendar;
 mod db;
 mod google;
@@ -9,10 +10,19 @@ mod tray;
 use db::TaskDetails;
 use notes::{Note, NoteDetails};
 use rusqlite::Connection;
+use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 struct Db(Mutex<Connection>);
+
+/// The folder that holds the backups.
+struct Backups(PathBuf);
+
+/// How often a running app checks whether today's daily copy exists.
+const BACKUP_CHECK: Duration = Duration::from_secs(60 * 60);
 
 /// Runs one database step. The lock is released before any window work, because
 /// window events also use the database and would otherwise wait forever.
@@ -172,6 +182,46 @@ fn set_note_color(db: State<Db>, id: i64, color: String) -> Result<(), String> {
     require_found(notes::set_color(&conn, id, &color))
 }
 
+#[tauri::command]
+fn list_backups(backups: State<Backups>) -> Result<Vec<backup::Backup>, String> {
+    backup::list(&backups.0)
+}
+
+#[tauri::command]
+fn back_up_now(db: State<Db>, backups: State<Backups>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    backup::make(&conn, &backups.0, "manual").map(|_| ())
+}
+
+/// Restores a backup, then restarts so every window shows the restored data.
+#[tauri::command]
+fn restore_backup(app: AppHandle, name: String) -> Result<(), String> {
+    {
+        let db = app.state::<Db>();
+        let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+        backup::restore(&mut conn, &app.state::<Backups>().0, &name)?;
+    }
+    app.restart()
+}
+
+#[tauri::command]
+fn open_backups_folder(app: AppHandle) -> Result<(), String> {
+    let dir = app.state::<Backups>().0.clone();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Makes today's daily copy now, and checks again every hour while the app runs.
+fn keep_daily_backups(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        let made = with_db(&app, |conn| Ok(backup::make(conn, &app.state::<Backups>().0, "daily")));
+        if let Err(e) | Ok(Err(e)) = made {
+            eprintln!("Daily backup failed: {e}");
+        }
+        std::thread::sleep(BACKUP_CHECK);
+    });
+}
+
 // These are async because creating a window in a normal command freezes on Windows.
 #[tauri::command]
 async fn open_sticky(app: AppHandle, id: i64) -> Result<(), String> {
@@ -199,6 +249,8 @@ pub fn run() {
             let conn = Connection::open(dir.join("tasks.db"))?;
             db::migrate(&conn)?;
             app.manage(Db(Mutex::new(conn)));
+            app.manage(Backups(backup::folder(&dir)));
+            keep_daily_backups(app.handle().clone());
             app.manage(google::Google::new(&app.config().identifier));
             tray::create(app)?;
             sticky::restore(app.handle());
@@ -231,6 +283,10 @@ pub fn run() {
             open_sticky,
             close_sticky,
             set_sticky_on_top,
+            list_backups,
+            back_up_now,
+            restore_backup,
+            open_backups_folder,
             google_commands::google_status,
             google_commands::google_start_sign_in,
             google_commands::google_finish_sign_in,

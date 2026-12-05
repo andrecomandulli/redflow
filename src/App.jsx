@@ -276,7 +276,7 @@ export default function App() {
         />
       );
     }
-    if (view === "Settings") return <SettingsPage calendar={calendar} />;
+    if (view === "Settings") return <SettingsPage calendar={calendar} onError={setError} />;
     if (view === "Calendar") {
       return (
         <CalendarPage
