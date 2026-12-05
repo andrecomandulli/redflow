@@ -1,7 +1,7 @@
 /* Redflow is dark only, in the colors of Red's reference: a near-black sidebar, a charcoal
-   workspace, lighter gray cards without borders, coral for main buttons, chart bars and the open
+   workspace, lighter gray cards without borders, red (#b13030) for main buttons, chart bars and the open
    page, and yellow for today and highlights. Destructive steps use the "danger" tint, border and a
-   warning icon instead of a solid coral. Warnings such as "overdue" use the yellow. */
+   warning icon instead of a solid red. Warnings such as "overdue" use the yellow. */
 :root {
   color-scheme: dark;
   --rail: #17181a;
@@ -13,9 +13,9 @@
   --muted: #a3a4a9;
   --line: #3b3c42;
   --control: #56575d;
-  --accent: #ff4f4f;
+  --accent: #b13030;
   /* Coral text that is easy to read on the gray cards. */
-  --accent-text: #ff7070;
+  --accent-text: #ec7a7a;
   --on-accent: #ffffff;
   --highlight: #f9c55b;
   --on-highlight: #17181a;
