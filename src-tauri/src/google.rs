@@ -433,12 +433,12 @@ fn answer_browser(stream: TcpStream, state: &str) -> Option<Result<String, Strin
     }
     let result = read_redirect(&line, state);
     let (status, text) = match &result {
-        Some(Ok(_)) => ("200 OK", "Almost done. Return to Task Dashboard to see if it connected."),
-        Some(Err(_)) => ("200 OK", "Sign-in stopped. Return to Task Dashboard."),
+        Some(Ok(_)) => ("200 OK", "Almost done. Return to Redflow to see if it connected."),
+        Some(Err(_)) => ("200 OK", "Sign-in stopped. Return to Redflow."),
         None => ("404 Not Found", "Nothing here."),
     };
     let page = format!(
-        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Task Dashboard</title>\
+        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Redflow</title>\
          <body style=\"font:18px system-ui;margin:20vh auto;max-width:30em;text-align:center\">{text}"
     );
     let _ = write!(

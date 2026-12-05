@@ -1,4 +1,4 @@
-# Task Dashboard
+# Redflow
 
 A personal desktop app for tasks, projects, productivity and notes. Data stays on this computer.
 

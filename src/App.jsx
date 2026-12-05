@@ -164,7 +164,7 @@ export default function App() {
   }
 
   const toggleTask = (task) =>
-    change("set_task_done", { id: task.id, done: !task.done }, "Could not update the task.");
+    change("set_task_done", { id: task.id, done: !task.done, due: task.due_date }, "Could not update the task.");
 
   const updateTask = (task, details) =>
     change("update_task", { id: task.id, details }, "Could not save the change.");
@@ -332,7 +332,7 @@ export default function App() {
   return (
     <div className="app">
       <nav className="sidebar" aria-label="Main">
-        <div className="app-name">My Dashboard</div>
+        <div className="app-name">Redflow</div>
         <button className="primary" onClick={startNewTask}>+ New task</button>
         <input
           className="search"

@@ -42,6 +42,14 @@ fn check_details(conn: &Connection, mut task: TaskDetails) -> Result<TaskDetails
             return Err("That due date isn't valid.".into());
         }
     }
+    if let Some(repeat) = &task.repeat {
+        if !db::REPEATS.contains(&repeat.as_str()) {
+            return Err("That repeat isn't valid.".into());
+        }
+        if task.due_date.is_none() {
+            return Err("A repeating task needs a due date.".into());
+        }
+    }
     Ok(task)
 }
 
@@ -82,9 +90,9 @@ fn update_task(db: State<Db>, id: i64, details: TaskDetails) -> Result<(), Strin
 }
 
 #[tauri::command]
-fn set_task_done(db: State<Db>, id: i64, done: bool) -> Result<(), String> {
+fn set_task_done(db: State<Db>, id: i64, done: bool, due: Option<String>) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::set_done(&conn, id, done))
+    require_found(db::set_done(&conn, id, done, due.as_deref()))
 }
 
 #[tauri::command]

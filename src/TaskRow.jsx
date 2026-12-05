@@ -13,6 +13,7 @@ export default function TaskRow({ task, today, projects, showProject, notes, onO
       priority: task.priority,
       dueDate: task.due_date,
       projectId: task.project_id,
+      repeat: task.repeat,
     });
     row.open("edit");
   }
@@ -35,7 +36,7 @@ export default function TaskRow({ task, today, projects, showProject, notes, onO
             value={values.title}
             onChange={(e) => setValues({ ...values, title: e.target.value })}
           />
-          <TaskFields values={values} projects={projects} onChange={setValues} />
+          <TaskFields values={values} projects={projects} canRepeat={!task.done} onChange={setValues} />
           <button className="secondary" type="submit" disabled={row.busy || !values.title.trim()}>Save</button>
           <button className="quiet" type="button" onClick={row.cancel}>Cancel</button>
         </form>
@@ -48,7 +49,7 @@ export default function TaskRow({ task, today, projects, showProject, notes, onO
       <li>
         <ConfirmDelete
           row={row}
-          question={`Delete "${task.title}"? This can't be undone.`}
+          question={`Delete "${task.title}"? ${task.repeat ? "It stops repeating. " : ""}This can't be undone.`}
           onDelete={() => onDelete(task)}
         />
       </li>
@@ -66,9 +67,10 @@ export default function TaskRow({ task, today, projects, showProject, notes, onO
           <input type="checkbox" checked={task.done} onChange={() => onToggle(task)} />
           <span>
             <span className="title">{task.title}</span>
-            {(due || project) && (
+            {(due || project || task.repeat) && (
               <span className="details">
                 {due && <span className={overdue ? "overdue" : ""}>{due}</span>}
+                {task.repeat && <span>Repeats {task.repeat}</span>}
                 {project && <span>{project}</span>}
               </span>
             )}

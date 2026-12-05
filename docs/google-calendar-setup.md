@@ -6,11 +6,13 @@ Google only lets an app into your calendar if the app is registered. These steps
 
 Use the same Google account as your calendar.
 
+If you already did this under the old name, Task Dashboard, it keeps working. To show the new name on Google's sign-in page, change the App name on https://console.cloud.google.com/auth/branding
+
 ## 1. Create a project
 
 1. Open https://console.cloud.google.com/projectcreate
-2. Name it `Task Dashboard` and click **Create**.
-3. Check that `Task Dashboard` is the project selected at the top of the page. Check this again on each page below.
+2. Name it `Redflow` and click **Create**.
+3. Check that `Redflow` is the project selected at the top of the page. Check this again on each page below.
 
 ## 2. Turn on the calendar
 
@@ -20,7 +22,7 @@ Use the same Google account as your calendar.
 ## 3. Describe the app
 
 1. Open https://console.cloud.google.com/auth/branding and click **Get started**.
-2. App name: `Task Dashboard`. Support email: yours. Click **Next**.
+2. App name: `Redflow`. Support email: yours. Click **Next**.
 3. Audience: **External**. Click **Next**.
 4. Contact email: yours. Click **Next**.
 5. Agree to the policy, click **Continue**, then **Create**.
@@ -37,17 +39,17 @@ Do not skip this. Without it, Google signs you out every 7 days.
 ## 5. Get the client ID and secret
 
 1. Open https://console.cloud.google.com/auth/clients and click **Create client**.
-2. Application type: **Desktop app**. Name: `Task Dashboard`. Click **Create**.
+2. Application type: **Desktop app**. Name: `Redflow`. Click **Create**.
 3. Keep the window with the **client ID** and **client secret** open until step 6 is done. Google may not show the secret again. If you lose it, create another client.
 
 Do not paste the secret into a chat, an email or a project file.
 
 ## 6. Sign in from the app
 
-1. In Task Dashboard, open **Settings**.
+1. In Redflow, open **Settings**.
 2. Paste the client ID and the client secret, and click **Sign in with Google**.
 3. Your browser opens. Choose your account.
-4. Google may say it hasn't verified this app. That is expected, because the app is your own. Check that it names `Task Dashboard`, then click **Advanced** and **Go to Task Dashboard**.
+4. Google may say it hasn't verified this app. That is expected, because the app is your own. Check that it names `Redflow`, then click **Advanced** and **Go to Redflow**.
 5. Tick **both** calendar boxes and continue.
 6. Go back to the app. Your calendars are listed in Settings, and you choose which ones to show.
 

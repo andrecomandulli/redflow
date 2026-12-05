@@ -108,7 +108,7 @@ function DayList({ calendar, events, tasks, today, search, renderTasks }) {
 export default function CalendarPage({ calendar, tasks, now, today, search, error, onClearError, renderTasks, onOpenSettings }) {
   const [mode, setMode] = useState(() => (localStorage.getItem("calendarView") === "list" ? "list" : "week"));
   const [start, setStart] = useState(() => weekStart(today));
-  // What is open on top: { add: Date or null }, { event, day } or { task }, with keys instead of the items.
+  // What is open on top: { add: Date or null }, { event, day } or { task, day }, with keys instead of the items.
   const [popup, setPopup] = useState(null);
   const editable = calendar.calendars.filter((c) => c.can_edit && c.shown);
   const connected = calendar.signed_in || calendar.calendars.length > 0;
@@ -118,7 +118,8 @@ export default function CalendarPage({ calendar, tasks, now, today, search, erro
   const due = tasks.filter((t) => !t.done && t.due_date && matches(t.title));
   // Looked up each time, so the window shows the latest version and closes when the item is gone.
   const openEvent = popup?.event && calendar.events.find((e) => eventKey(e) === popup.event);
-  const openTask = popup?.task && tasks.find((t) => t.id === popup.task && !t.done);
+  // Ticking a repeating task moves it to another day, which also closes the window.
+  const openTask = popup?.task && tasks.find((t) => t.id === popup.task && !t.done && t.due_date === popup.day);
 
   // A search looks beyond one week, so its results are a list.
   const week = mode === "week" && !search;
@@ -189,7 +190,7 @@ export default function CalendarPage({ calendar, tasks, now, today, search, erro
           onMove={(count) => setStart(addDays(start, count))}
           onToday={() => setStart(weekStart(today))}
           onOpenEvent={(event, day) => open({ event: eventKey(event), day })}
-          onOpenTask={(task) => open({ task: task.id })}
+          onOpenTask={(task) => open({ task: task.id, day: task.due_date })}
           onAdd={(date) => open({ add: date })}
         />
       ) : (

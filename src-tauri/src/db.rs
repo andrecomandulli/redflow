@@ -1,6 +1,6 @@
 //! Reads and writes tasks and projects in the local SQLite file.
 
-use rusqlite::{Connection, Result, params};
+use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize)]
@@ -15,7 +15,11 @@ pub struct Task {
     pub project_id: Option<i64>,
     /// The local day the task was finished.
     pub completed_on: Option<String>,
+    /// One of REPEATS, or nothing.
+    pub repeat: Option<String>,
 }
+
+pub const REPEATS: [&str; 3] = ["daily", "weekly", "monthly"];
 
 /// The parts of a task that the user fills in.
 #[derive(Debug, Deserialize)]
@@ -25,6 +29,8 @@ pub struct TaskDetails {
     pub priority: i64,
     pub due_date: Option<String>,
     pub project_id: Option<i64>,
+    /// One of REPEATS, or nothing. A repeating task always has a due date.
+    pub repeat: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -143,6 +149,20 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              COMMIT;",
         )?;
     }
+    if version < 7 {
+        // `repeat_day` is the day of the month the user chose, so a task on the 31st
+        // returns to the 31st after a shorter month. `repeat_of` links a finished copy
+        // to the repeating task it came from.
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE tasks ADD COLUMN repeat TEXT;
+             ALTER TABLE tasks ADD COLUMN repeat_day INTEGER;
+             ALTER TABLE tasks ADD COLUMN repeat_of INTEGER
+                 REFERENCES tasks (id) ON DELETE SET NULL;
+             PRAGMA user_version = 7;
+             COMMIT;",
+        )?;
+    }
     Ok(())
 }
 
@@ -151,7 +171,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
 pub fn list(conn: &Connection) -> Result<Vec<Task>> {
     let mut stmt = conn.prepare(
         "SELECT id, title, priority, due_date, completed_at IS NOT NULL,
-                date(completed_at, 'localtime'), project_id
+                date(completed_at, 'localtime'), project_id, repeat
          FROM tasks
          WHERE completed_at IS NULL
             OR date(completed_at, 'localtime') = date('now', 'localtime')
@@ -169,6 +189,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Task>> {
             done: row.get(4)?,
             completed_on: row.get(5)?,
             project_id: row.get(6)?,
+            repeat: row.get(7)?,
         })
     })?;
     rows.collect()
@@ -181,26 +202,114 @@ pub fn is_valid_day(conn: &Connection, day: &str) -> Result<bool> {
 
 pub fn add(conn: &Connection, task: &TaskDetails) -> Result<()> {
     conn.execute(
-        "INSERT INTO tasks (title, priority, due_date, project_id) VALUES (?1, ?2, ?3, ?4)",
-        params![task.title, task.priority, task.due_date, task.project_id],
+        "INSERT INTO tasks (title, priority, due_date, project_id, repeat, repeat_day)
+         VALUES (?1, ?2, ?3, ?4, ?5, CAST(strftime('%d', ?3) AS INTEGER))",
+        params![task.title, task.priority, task.due_date, task.project_id, task.repeat],
     )?;
     Ok(())
 }
 
-/// Returns false when no task has that id.
-pub fn set_done(conn: &Connection, id: i64, done: bool) -> Result<bool> {
-    let changed = conn.execute(
-        "UPDATE tasks SET completed_at = CASE WHEN ?2 THEN CURRENT_TIMESTAMP END WHERE id = ?1",
+/// The first date after both `due` and `today`. Missed dates are skipped.
+fn next_due(conn: &Connection, repeat: &str, due: &str, day: i64, today: &str) -> Result<String> {
+    let sql = match repeat {
+        "daily" => "SELECT date(max(?1, ?3), '+1 day'), ?2",
+        "weekly" => {
+            "SELECT date(?1, '+' || (7 * (1 + max(0, CAST(julianday(?3) - julianday(?1) AS INTEGER) / 7)))
+                             || ' days'), ?2"
+        }
+        // This month of the later date if its day is still to come, otherwise the month after.
+        // A month that is too short uses its last day.
+        _ => {
+            "WITH months (first) AS (
+                 VALUES (date(max(?1, ?3), 'start of month')),
+                        (date(max(?1, ?3), 'start of month', '+1 month'))),
+             days (day) AS (
+                 SELECT min(date(first, '+' || (?2 - 1) || ' days'), date(first, '+1 month', '-1 day'))
+                 FROM months)
+             SELECT min(day), ?2 FROM days WHERE day > max(?1, ?3)"
+        }
+    };
+    conn.query_row(sql, params![due, day, today], |row| row.get(0))
+}
+
+/// Finishes or reopens a task. Returns false when no task has that id.
+///
+/// Finishing a repeating task leaves a finished copy behind and moves the task itself to
+/// its next date, so its notes stay with it. `due` is the date the user saw: a second
+/// click that arrives after the move is ignored instead of finishing the next date too.
+pub fn set_done(conn: &Connection, id: i64, done: bool, due: Option<&str>) -> Result<bool> {
+    let today: String = conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0))?;
+    set_done_on(conn, id, done, due, &today)
+}
+
+fn set_done_on(conn: &Connection, id: i64, done: bool, due: Option<&str>, today: &str) -> Result<bool> {
+    let tx = conn.unchecked_transaction()?;
+    if done {
+        let repeating: Option<(String, String, i64)> = tx
+            .query_row(
+                "SELECT repeat, due_date, repeat_day FROM tasks
+                 WHERE id = ?1 AND completed_at IS NULL AND repeat IS NOT NULL AND due_date IS NOT NULL",
+                params![id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        if let Some((repeat, current, day)) = repeating {
+            if due == Some(current.as_str()) {
+                let next = next_due(&tx, &repeat, &current, day, today)?;
+                tx.execute(
+                    "INSERT INTO tasks (title, priority, due_date, project_id, completed_at, repeat_of)
+                     SELECT title, priority, due_date, project_id, CURRENT_TIMESTAMP, id
+                     FROM tasks WHERE id = ?1",
+                    params![id],
+                )?;
+                tx.execute("UPDATE tasks SET due_date = ?2 WHERE id = ?1", params![id, next])?;
+                tx.commit()?;
+            }
+            return Ok(true);
+        }
+    } else {
+        // Reopening the latest copy of a task that still repeats undoes the move.
+        // Older copies reopen as ordinary tasks.
+        let original: Option<i64> = tx
+            .query_row(
+                "SELECT t.id FROM tasks c JOIN tasks t ON t.id = c.repeat_of
+                 WHERE c.id = ?1 AND c.completed_at IS NOT NULL
+                   AND t.repeat IS NOT NULL AND t.completed_at IS NULL
+                   AND c.id = (SELECT max(id) FROM tasks WHERE repeat_of = t.id)",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(original) = original {
+            tx.execute(
+                "UPDATE tasks SET due_date = (SELECT due_date FROM tasks WHERE id = ?2) WHERE id = ?1",
+                params![original, id],
+            )?;
+            // A note may have been linked to the copy.
+            tx.execute("UPDATE notes SET task_id = ?1 WHERE task_id = ?2", params![original, id])?;
+            tx.execute("DELETE FROM tasks WHERE id = ?1", params![id])?;
+            tx.commit()?;
+            return Ok(true);
+        }
+    }
+    let changed = tx.execute(
+        "UPDATE tasks SET completed_at = CASE WHEN ?2 THEN CURRENT_TIMESTAMP END,
+             repeat_of = CASE WHEN ?2 THEN repeat_of END
+         WHERE id = ?1",
         params![id, done],
     )?;
+    tx.commit()?;
     Ok(changed == 1)
 }
 
 /// Returns false when no task has that id.
 pub fn update(conn: &Connection, id: i64, task: &TaskDetails) -> Result<bool> {
     let changed = conn.execute(
-        "UPDATE tasks SET title = ?2, priority = ?3, due_date = ?4, project_id = ?5 WHERE id = ?1",
-        params![id, task.title, task.priority, task.due_date, task.project_id],
+        "UPDATE tasks SET title = ?2, priority = ?3, due_date = ?4, project_id = ?5, repeat = ?6,
+             repeat_day = CASE WHEN due_date IS ?4 AND repeat IS ?6 THEN repeat_day
+                               ELSE CAST(strftime('%d', ?4) AS INTEGER) END
+         WHERE id = ?1",
+        params![id, task.title, task.priority, task.due_date, task.project_id, task.repeat],
     )?;
     Ok(changed == 1)
 }
@@ -258,7 +367,12 @@ mod tests {
             priority,
             due_date: due.map(Into::into),
             project_id: project,
+            repeat: None,
         }
+    }
+
+    fn repeating(title: &str, repeat: &str, due: &str) -> TaskDetails {
+        TaskDetails { repeat: Some(repeat.into()), ..details(title, 2, Some(due), None) }
     }
 
     fn test_db() -> Connection {
@@ -278,21 +392,99 @@ mod tests {
         let task = list(&conn).unwrap().remove(0);
         assert_eq!((task.priority, task.due_date.as_deref()), (1, Some("2026-12-09")));
 
-        assert!(set_done(&conn, task.id, true).unwrap());
+        assert!(set_done(&conn, task.id, true, Some("2026-12-09")).unwrap());
         let finished = list(&conn).unwrap().remove(0);
         assert!(finished.done && finished.completed_on.is_some());
 
-        assert!(set_done(&conn, task.id, false).unwrap());
+        assert!(set_done(&conn, task.id, false, None).unwrap());
         let reopened = list(&conn).unwrap().remove(0);
         assert!(!reopened.done && reopened.completed_on.is_none());
-        assert!(!set_done(&conn, 999, true).unwrap());
+        assert!(!set_done(&conn, 999, true, None).unwrap());
+    }
+
+    #[test]
+    fn next_dates_skip_missed_ones_and_fit_short_months() {
+        let conn = test_db();
+        for (repeat, due, day, today, expected) in [
+            ("daily", "2026-12-04", 4, "2026-12-04", "2026-12-05"),
+            ("daily", "2026-12-01", 1, "2026-12-04", "2026-12-05"),
+            ("daily", "2026-12-06", 6, "2026-12-04", "2026-12-07"),
+            ("weekly", "2026-12-04", 4, "2026-12-04", "2026-12-11"),
+            ("weekly", "2026-11-30", 30, "2026-12-04", "2026-12-07"),
+            ("weekly", "2026-11-20", 20, "2026-12-04", "2026-12-11"),
+            ("weekly", "2026-12-10", 10, "2026-12-04", "2026-12-17"),
+            ("monthly", "2026-12-04", 4, "2026-12-04", "2027-01-04"),
+            ("monthly", "2027-01-31", 31, "2027-01-31", "2027-02-28"),
+            ("monthly", "2027-02-28", 31, "2027-02-28", "2027-03-31"),
+            ("monthly", "2028-01-30", 30, "2028-01-30", "2028-02-29"),
+            ("monthly", "2026-09-15", 15, "2026-12-04", "2026-12-15"),
+            ("monthly", "2026-09-02", 2, "2026-12-04", "2027-01-02"),
+            ("monthly", "2027-01-20", 20, "2026-12-04", "2027-02-20"),
+        ] {
+            assert_eq!(next_due(&conn, repeat, due, day, today).unwrap(), expected, "{repeat} {due} on {today}");
+        }
+    }
+
+    #[test]
+    fn finishing_a_repeating_task_moves_it_and_reopening_moves_it_back() {
+        let conn = test_db();
+        let state = || -> Vec<(i64, Option<String>, bool, bool)> {
+            list(&conn).unwrap().into_iter().map(|t| (t.id, t.due_date, t.done, t.repeat.is_some())).collect()
+        };
+        let day = |d: &str| Some(d.to_string());
+        add(&conn, &repeating("Water plants", "weekly", "2026-12-04")).unwrap();
+        conn.execute("INSERT INTO notes (title, body, task_id) VALUES ('n', '', 1)", []).unwrap();
+
+        assert!(set_done_on(&conn, 1, true, Some("2026-12-04"), "2026-12-04").unwrap());
+        let moved = [(1, day("2026-12-11"), false, true), (2, day("2026-12-04"), true, false)];
+        assert_eq!(state(), moved);
+        // A double click still carries the old date.
+        assert!(set_done_on(&conn, 1, true, Some("2026-12-04"), "2026-12-04").unwrap());
+        assert_eq!(state(), moved);
+
+        assert!(set_done_on(&conn, 2, false, Some("2026-12-04"), "2026-12-04").unwrap());
+        assert_eq!(state(), [(1, day("2026-12-04"), false, true)]);
+        let linked: i64 = conn.query_row("SELECT task_id FROM notes", [], |row| row.get(0)).unwrap();
+        assert_eq!(linked, 1);
+    }
+
+    #[test]
+    fn older_copies_and_copies_of_deleted_tasks_reopen_as_ordinary_tasks() {
+        let conn = test_db();
+        add(&conn, &repeating("Stretch", "daily", "2026-12-04")).unwrap();
+        set_done_on(&conn, 1, true, Some("2026-12-04"), "2026-12-04").unwrap();
+        set_done_on(&conn, 1, true, Some("2026-12-05"), "2026-12-05").unwrap();
+
+        set_done_on(&conn, 2, false, None, "2026-12-05").unwrap();
+        let tasks = list(&conn).unwrap();
+        assert_eq!(tasks.iter().filter(|t| !t.done).count(), 2);
+        assert_eq!(tasks.iter().find(|t| t.id == 1).unwrap().due_date.as_deref(), Some("2026-12-06"));
+
+        delete(&conn, 1).unwrap();
+        assert!(set_done_on(&conn, 3, false, None, "2026-12-05").unwrap());
+        assert!(list(&conn).unwrap().iter().all(|t| !t.done && t.repeat.is_none()));
+    }
+
+    #[test]
+    fn renaming_keeps_the_chosen_day_of_the_month() {
+        let conn = test_db();
+        add(&conn, &repeating("Rent", "monthly", "2027-01-31")).unwrap();
+        set_done_on(&conn, 1, true, Some("2027-01-31"), "2027-01-31").unwrap();
+        update(&conn, 1, &repeating("Pay rent", "monthly", "2027-02-28")).unwrap();
+        set_done_on(&conn, 1, true, Some("2027-02-28"), "2027-02-28").unwrap();
+        let due = |conn: &Connection| list(conn).unwrap().into_iter().find(|t| t.id == 1).unwrap().due_date;
+        assert_eq!(due(&conn).as_deref(), Some("2027-03-31"));
+
+        update(&conn, 1, &repeating("Pay rent", "monthly", "2027-03-05")).unwrap();
+        set_done_on(&conn, 1, true, Some("2027-03-05"), "2027-03-05").unwrap();
+        assert_eq!(due(&conn).as_deref(), Some("2027-04-05"));
     }
 
     #[test]
     fn urgent_first_and_finished_last() {
         let conn = test_db();
         add(&conn, &details("finished", 1, Some("2020-01-01"), None)).unwrap();
-        set_done(&conn, 1, true).unwrap();
+        set_done(&conn, 1, true, None).unwrap();
         add(&conn, &details("undated", 2, None, None)).unwrap();
         add(&conn, &details("undated high", 1, None, None)).unwrap();
         add(&conn, &details("later", 1, Some("2026-12-10"), None)).unwrap();
@@ -330,7 +522,7 @@ mod tests {
         add(&conn, &details("one", 2, None, Some(1))).unwrap();
         add(&conn, &details("two", 2, None, Some(1))).unwrap();
         add(&conn, &details("other", 2, None, None)).unwrap();
-        set_done(&conn, 1, true).unwrap();
+        set_done(&conn, 1, true, None).unwrap();
 
         let counts: Vec<_> =
             list_projects(&conn).unwrap().into_iter().map(|p| (p.name, p.total, p.done)).collect();

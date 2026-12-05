@@ -1,9 +1,13 @@
+import { toDay } from "./dates";
+
 export const PRIORITIES = { 1: "High", 2: "Medium", 3: "Low" };
 
-export const EMPTY_TASK = { title: "", priority: 2, dueDate: null, projectId: null };
+const REPEATS = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
 
-/** The project, priority and due date controls, shared by adding and editing. */
-export default function TaskFields({ values, projects, onChange }) {
+export const EMPTY_TASK = { title: "", priority: 2, dueDate: null, projectId: null, repeat: null };
+
+/** The project, priority, due date and repeat controls, shared by adding and editing. */
+export default function TaskFields({ values, projects, canRepeat = true, onChange }) {
   const set = (change) => onChange({ ...values, ...change });
   return (
     <>
@@ -34,8 +38,23 @@ export default function TaskFields({ values, projects, onChange }) {
         aria-label="Due date (optional)"
         max="9999-12-31"
         value={values.dueDate ?? ""}
-        onChange={(e) => set({ dueDate: e.target.value || null })}
+        // A repeating task needs a date to count from.
+        onChange={(e) => set(e.target.value ? { dueDate: e.target.value } : { dueDate: null, repeat: null })}
       />
+      {canRepeat && (
+        <select
+          aria-label="Repeat"
+          value={values.repeat ?? ""}
+          onChange={(e) => set(e.target.value
+            ? { repeat: e.target.value, dueDate: values.dueDate ?? toDay(new Date()) }
+            : { repeat: null })}
+        >
+          <option value="">Doesn't repeat</option>
+          {Object.entries(REPEATS).map(([value, name]) => (
+            <option key={value} value={value}>{name}</option>
+          ))}
+        </select>
+      )}
     </>
   );
 }

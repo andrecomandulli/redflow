@@ -1,29 +1,30 @@
+/* The accent is red, so warnings (`danger`) are amber to stand apart from it. */
 :root {
   color-scheme: light;
-  --bg: #f7f7f8;
+  --bg: #f8f7f7;
   --side: #ffffff;
   --card: #ffffff;
-  --text: #1c1d21;
-  --muted: #585a62;
-  --line: #e4e4e8;
-  --accent: #564ac0;
+  --text: #1f1b1c;
+  --muted: #615759;
+  --line: #e8e2e3;
+  --accent: #b3202f;
   --on-accent: #ffffff;
-  --soft: #eeecfa;
-  --danger: #a3262a;
+  --soft: #fbe9ea;
+  --danger: #8a4b00;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #111215;
-  --side: #15161a;
-  --card: #191b20;
-  --text: #ecedf0;
-  --muted: #a6a9b2;
-  --line: #2c2f36;
-  --accent: #a79ef5;
-  --on-accent: #15122a;
-  --soft: #272538;
-  --danger: #ff9a9a;
+  --bg: #121112;
+  --side: #161415;
+  --card: #1b191a;
+  --text: #f0ecec;
+  --muted: #aca4a5;
+  --line: #322d2e;
+  --accent: #ff8086;
+  --on-accent: #2b0a0d;
+  --soft: #3a1f22;
+  --danger: #f5b461;
 }
 
 * { box-sizing: border-box; }
@@ -338,7 +339,7 @@ dialog .row { flex-wrap: wrap; }
 .week-event b { font-weight: 600; }
 .week-event b + span { flex: none; }
 .week-column .week-event:focus-visible { z-index: 1; }
-.week-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); pointer-events: none; }
+.week-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); pointer-events: none; }
 .week-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .week-zone select { min-height: 44px; max-width: 260px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
 

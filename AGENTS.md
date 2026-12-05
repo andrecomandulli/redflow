@@ -4,7 +4,7 @@ Instructions for AI agents working on this project.
 
 ## Project
 
-**Task Management Dashboard**: a personal dashboard for tracking tasks, productivity and projects, and for taking notes.
+**Redflow** (first called Task Dashboard): a personal dashboard for tracking tasks, productivity and projects, and for taking notes.
 
 **Status:** first version works on Windows.
 
@@ -28,7 +28,9 @@ Instructions for AI agents working on this project.
 - Settings holds the Google Calendar connection.
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
-- Latest installer: 0.3.0 (2026-12-04), the first with Google Calendar.
+- Latest installer: 0.3.0 (2026-12-04), the first with Google Calendar, still named Task Dashboard.
+- The app is named Redflow. The identifier `com.taskdashboard.desktop`, the project folder and the program file keep the old name, so Red's data and Google sign-in stay where they are. The next installer installs as a new app named Redflow: Red must uninstall Task Dashboard and leave its "delete app data" box unticked, or both copies would share one database.
+- Tasks can repeat daily, weekly or monthly, counted from the due date. Finishing one leaves a finished copy and moves the task to its first date after today; reopening the latest copy moves it back. Monthly tasks keep the chosen day (the 31st becomes the 30th or 28th in shorter months, then returns).
 - Git is set up locally. A private GitHub repository for off-computer backup is still only a suggestion.
 
 ## Owner
@@ -80,6 +82,7 @@ Ask Red before adding frameworks, services or other major dependencies. Prefer f
 
 - Clean and minimal, with no glow effects or heavy lines
 - Light and dark themes, switched with a toggle. Define colors as shared variables so both stay consistent.
+- Colors: Crimson (red accent on neutral grays), chosen by Red. Warnings and deletes use amber (`--danger`) so they stand apart from the red accent.
 - Metric units wherever measurements appear
 - Readable contrast, keyboard access and layouts that work on small screens
 
@@ -137,7 +140,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 
 - `src/App.jsx` and `src/App.css`: the screen, and the colors for both themes
 - `src/AddTask.jsx` and `src/TaskRow.jsx`: the new task form, and one task in a list
-- `src/TaskFields.jsx` and `src/dates.js`: project, priority and due date controls, and date wording
+- `src/TaskFields.jsx` and `src/dates.js`: project, priority, due date and repeat controls, and date wording
 - `src/ProjectsPage.jsx`: the project list and progress bars
 - `src/SummaryCards.jsx`: the counts at the top of the dashboard
 - `src/NotesPage.jsx` and `src/NoteEditor.jsx`: the note list, and the open note
@@ -192,3 +195,6 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Google Calendar: show and change events | Red's choice |
 | 2026-12-04 | Red's own Google Cloud project, sign-in kept in the password store | Free, and no secrets in the project |
 | 2026-12-04 | Weekly calendar view, based on Google Calendar's | Red's choice |
+| 2026-12-04 | Renamed the app Redflow, kept the identifier | Red's choice; keeps data and sign-in |
+| 2026-12-04 | Crimson colors, amber for warnings | Red's choice; red warnings would blend in |
+| 2026-12-04 | Repeating tasks move forward and leave a finished copy | Keeps notes linked and history counted |
