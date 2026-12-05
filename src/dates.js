@@ -13,6 +13,10 @@ function shortDate(day, today) {
   return new Date(year, month - 1, date).toLocaleDateString("en-US", options);
 }
 
+export function dayLabel(day, today) {
+  return day === today ? "Today" : shortDate(day, today);
+}
+
 export function dueLabel(task, today) {
   if (!task.due_date) return "";
   if (task.due_date === today) return "Due today";

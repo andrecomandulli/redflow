@@ -38,7 +38,7 @@ pub struct Project {
 /// Creates the tables on first run. `user_version` records the layout version,
 /// so later changes can upgrade existing files instead of replacing them.
 pub fn migrate(conn: &Connection) -> Result<()> {
-    // Lets SQLite clear a task's project when that project is deleted.
+    // Lets SQLite clear links to a project or task when that one is deleted.
     conn.pragma_update(None, "foreign_keys", true)?;
     let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version < 1 {
@@ -74,6 +74,23 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              ALTER TABLE tasks ADD COLUMN project_id INTEGER
                  REFERENCES projects (id) ON DELETE SET NULL;
              PRAGMA user_version = 3;
+             COMMIT;",
+        )?;
+    }
+    if version < 4 {
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE notes (
+                 id         INTEGER PRIMARY KEY,
+                 title      TEXT NOT NULL,
+                 body       TEXT NOT NULL,
+                 project_id INTEGER REFERENCES projects (id) ON DELETE SET NULL,
+                 task_id    INTEGER REFERENCES tasks (id) ON DELETE SET NULL,
+                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 CHECK (project_id IS NULL OR task_id IS NULL)
+             );
+             PRAGMA user_version = 4;
              COMMIT;",
         )?;
     }

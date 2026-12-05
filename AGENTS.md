@@ -12,12 +12,13 @@ Instructions for AI agents working on this project.
 
 - Project folder: `C:UsersandreProjects	ask-dashboard`. This copy of AGENTS.md is the current one.
 - Red approved the first-screen mockup: https://claude.ai/artifact/2L9EFSdbtYHE1fquHfUnMz
-- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, and summary cards.
+- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, summary cards, and notes.
 - Closing the window hides the app in the system tray. Quit is in the tray menu.
 - Deleting a project keeps its tasks, without a project. Project names must be different from each other.
 - The sidebar lists every project. There is no way to archive a finished one yet.
 - Summary cards: Active (all unfinished), Completed today, Overdue, Upcoming (due after today). The weekly completion card is waiting for the weekly chart.
-- Notes and Settings appear in the sidebar as "Soon".
+- Notes save automatically half a second after typing stops, and when the note closes or the app loses focus. A note can link to one project or one task. Deleting that project or task keeps the note.
+- Settings appears in the sidebar as "Soon".
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
 - Git is set up locally. A private GitHub repository for off-computer backup is still only a suggestion.
@@ -128,7 +129,9 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - `src/TaskFields.jsx` and `src/dates.js`: project, priority and due date controls, and date wording
 - `src/ProjectsPage.jsx`: the project list and progress bars
 - `src/SummaryCards.jsx`: the counts at the top of the dashboard
+- `src/NotesPage.jsx` and `src/NoteEditor.jsx`: the note list, and the open note with automatic saving
 - `src/rows.jsx`: edit and delete steps shared by tasks and projects
+- `src-tauri/src/notes.rs`: note storage and its tests
 - `src-tauri/src/tray.rs`: the tray icon and its menu
 - `src-tauri/src/db.rs`: storage and its tests. To change the layout, add a step to `migrate`; never edit an old step.
 - `src-tauri/src/lib.rs`: the commands the screen can call
@@ -161,3 +164,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Closing the window keeps the app in the tray | Red's choice |
 | 2026-12-04 | Added Tauri's single-instance plugin | Stops a second copy starting while the app is hidden |
 | 2026-12-04 | Added projects; deleting one keeps its tasks | Avoids losing tasks by accident |
+| 2026-12-04 | Added notes, saved automatically | Nothing typed should be lost |

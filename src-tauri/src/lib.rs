@@ -1,7 +1,9 @@
 mod db;
+mod notes;
 mod tray;
 
 use db::TaskDetails;
+use notes::{Note, NoteDetails};
 use rusqlite::Connection;
 use std::sync::Mutex;
 use tauri::{Manager, State};
@@ -102,6 +104,36 @@ fn delete_project(db: State<Db>, id: i64) -> Result<(), String> {
     require_found(db::delete_project(&conn, id))
 }
 
+#[tauri::command]
+fn list_notes(db: State<Db>) -> Result<Vec<Note>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    notes::list(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_note(db: State<Db>, id: i64) -> Result<Note, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    notes::get(&conn, id).map_err(|e| e.to_string())?.ok_or("It no longer exists.".into())
+}
+
+#[tauri::command]
+fn add_note(db: State<Db>, details: NoteDetails) -> Result<i64, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    notes::add(&conn, &details).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn update_note(db: State<Db>, id: i64, details: NoteDetails) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(notes::update(&conn, id, &details))
+}
+
+#[tauri::command]
+fn delete_note(db: State<Db>, id: i64) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(notes::delete(&conn, id))
+}
+
 pub fn run() {
     tauri::Builder::default()
         // Opening the app again shows the running copy instead of starting a second one.
@@ -125,7 +157,12 @@ pub fn run() {
             list_projects,
             add_project,
             rename_project,
-            delete_project
+            delete_project,
+            list_notes,
+            get_note,
+            add_note,
+            update_note,
+            delete_note
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

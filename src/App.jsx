@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import AddTask from "./AddTask";
 import { toDay } from "./dates";
+import NotesPage, { NoteList } from "./NotesPage";
 import ProjectsPage, { Progress } from "./ProjectsPage";
 import SummaryCards from "./SummaryCards";
 import TaskRow from "./TaskRow";
 import "./App.css";
 
 const OWNER_NAME = "Red";
-const VIEWS = ["Dashboard", "My tasks", "Projects"];
-const UPCOMING_VIEWS = ["Notes"];
+const VIEWS = ["Dashboard", "My tasks", "Projects", "Notes"];
 
 function initialTheme() {
   const saved = localStorage.getItem("theme");
@@ -54,6 +54,10 @@ export default function App() {
   const [now, setNow] = useState(() => new Date());
   const [tasks, setTasks] = useState(null);
   const [projects, setProjects] = useState([]);
+  const [notes, setNotes] = useState([]);
+  // The open note: null, or { key, id }. `id` is null until a new note is saved.
+  const [openNote, setOpenNote] = useState(null);
+  const noteKey = useRef(0);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const newTaskInput = useRef(null);
@@ -77,9 +81,14 @@ export default function App() {
   }, [view]);
 
   async function refresh() {
-    const [nextTasks, nextProjects] = await Promise.all([invoke("list_tasks"), invoke("list_projects")]);
+    const [nextTasks, nextProjects, nextNotes] = await Promise.all([
+      invoke("list_tasks"),
+      invoke("list_projects"),
+      invoke("list_notes"),
+    ]);
     setTasks(nextTasks);
     setProjects(nextProjects);
+    setNotes(nextNotes);
   }
 
   useEffect(() => {
@@ -88,12 +97,36 @@ export default function App() {
 
   function go(next) {
     setView(next);
+    // An unsaved new note saves itself on the way out, so it must not stay open as new.
+    if (openNote && !openNote.id) setOpenNote(null);
     setQuery("");
     setError("");
   }
 
+  /** Opens a note by id, or starts a new one with null. Undefined closes the open note. */
+  function showNote(id) {
+    if (id && id === openNote?.id) return;
+    noteKey.current += 1;
+    setOpenNote(id === undefined ? null : { key: noteKey.current, id });
+  }
+
+  function goToNote(id) {
+    go("Notes");
+    showNote(id);
+  }
+
+  async function noteSaved(key, id) {
+    setOpenNote((open) => (open?.key === key && open.id !== id ? { key, id } : open));
+    try {
+      await refresh();
+      setError("");
+    } catch (e) {
+      setError(`Could not load your notes. ${e}`);
+    }
+  }
+
   function startNewTask() {
-    if (view === "Projects") {
+    if (view === "Projects" || view === "Notes") {
       focusNewTask.current = true;
       go("My tasks");
     } else {
@@ -161,6 +194,8 @@ export default function App() {
           today={today}
           projects={projects}
           showProject={!project}
+          notes={notes.filter((n) => n.task_id === task.id)}
+          onOpenNote={goToNote}
           onToggle={toggleTask}
           onUpdate={updateTask}
           onDelete={deleteTask}
@@ -189,6 +224,7 @@ export default function App() {
 
   function taskList() {
     const visible = all.filter((t) => (!project || t.project_id === project.id) && matches(t.title));
+    const projectNotes = project ? notes.filter((n) => n.project_id === project.id) : [];
     return (
       <section className="card" aria-label={project ? `Tasks in ${project.name}` : "All tasks"}>
         <AddTask
@@ -206,6 +242,12 @@ export default function App() {
           </div>
         ))}
         {noMatches(visible)}
+        {projectNotes.length > 0 && (
+          <div className="group">
+            <h2>Notes <span className="muted count">{projectNotes.length}</span></h2>
+            <NoteList notes={projectNotes} today={today} onOpen={goToNote} />
+          </div>
+        )}
       </section>
     );
   }
@@ -224,6 +266,21 @@ export default function App() {
         />
       );
     }
+    if (view === "Notes") {
+      return (
+        <NotesPage
+          notes={notes}
+          open={openNote}
+          today={today}
+          search={search}
+          projects={projects}
+          tasks={all}
+          onOpen={showNote}
+          onSaved={noteSaved}
+          onError={setError}
+        />
+      );
+    }
     return taskList();
   }
 
@@ -232,6 +289,7 @@ export default function App() {
     if (project) return <Progress project={project} />;
     if (view === "Dashboard") return summaryText(forToday.length, openToday);
     if (view === "Projects") return `${projects.length} ${projects.length === 1 ? "project" : "projects"}.`;
+    if (view === "Notes") return `${notes.length} ${notes.length === 1 ? "note" : "notes"}.`;
     return `${openTotal} open ${openTotal === 1 ? "task" : "tasks"}.`;
   }
 
@@ -241,7 +299,7 @@ export default function App() {
     </button>
   );
 
-  const searchLabel = view === "Projects" ? "Search projects" : "Search tasks";
+  const searchLabel = `Search ${view === "Projects" || view === "Notes" ? view.toLowerCase() : "tasks"}`;
 
   return (
     <div className="app">
@@ -257,11 +315,6 @@ export default function App() {
           onChange={(e) => setQuery(e.target.value)}
         />
         {VIEWS.map((name) => navButton(name, name))}
-        {UPCOMING_VIEWS.map((name) => (
-          <button key={name} className="nav-item" disabled>
-            {name} <span className="soon">Soon</span>
-          </button>
-        ))}
         {projects.length > 0 && <div className="nav-heading">Active projects</div>}
         {projects.map((p) => navButton(p.id, p.name))}
         <button className="nav-item nav-bottom" disabled>

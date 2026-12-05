@@ -3,7 +3,7 @@ import { dueLabel } from "./dates";
 import { ConfirmDelete, RowButtons, useRowMode } from "./rows";
 import TaskFields, { EMPTY_TASK, PRIORITIES } from "./TaskFields";
 
-export default function TaskRow({ task, today, projects, showProject, onToggle, onUpdate, onDelete }) {
+export default function TaskRow({ task, today, projects, showProject, notes, onOpenNote, onToggle, onUpdate, onDelete }) {
   const row = useRowMode();
   const [values, setValues] = useState(EMPTY_TASK);
 
@@ -77,6 +77,11 @@ export default function TaskRow({ task, today, projects, showProject, onToggle, 
         <span className={task.priority === 1 && !task.done ? "priority high" : "priority"}>
           {PRIORITIES[task.priority]}
         </span>
+        {notes.length > 0 && (
+          <button className="quiet" aria-label={`Open note for ${task.title}`} onClick={() => onOpenNote(notes[0].id)}>
+            Note
+          </button>
+        )}
         <RowButtons row={row} name={task.title} onEdit={startEdit} />
       </div>
     </li>
