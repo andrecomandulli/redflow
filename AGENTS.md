@@ -6,7 +6,7 @@ Instructions for AI agents working on this project.
 
 **Task Management Dashboard**: a personal dashboard for tracking tasks, productivity and projects, and for taking notes.
 
-**Status:** first version in progress.
+**Status:** first version works on Windows.
 
 ### Where things stand (2026-12-04)
 
@@ -107,9 +107,11 @@ Run these in the project folder.
 | `npm install` | Download the packages (first time only) |
 | `npm run tauri dev` | Open the app for development; the first run takes several minutes |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Test the task storage |
-| `npm run tauri build` | Make an installer |
+| `npm run tauri build -- --bundles nsis` | Make the Windows installer, in `src-tauri/target/release/bundle/nsis/` |
 
 Windows needs Node.js, Rust and Microsoft C++ Build Tools.
+
+The installed app does not update itself. After a change, raise `version` in `src-tauri/tauri.conf.json`, build again and run the new installer. The installer is not code-signed, so Windows may show a warning.
 
 ### Where things are
 
