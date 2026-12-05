@@ -82,7 +82,7 @@ Ask Red before adding frameworks, services or other major dependencies. Prefer f
 
 - Clean and minimal, with no glow effects or heavy lines
 - Light and dark themes, switched with a toggle. Define colors as shared variables so both stay consistent.
-- Icon: a white tick flowing into a curve on crimson. The source is `app-icon.svg`; after changing it, run `npx tauri icon app-icon.svg` and delete the `android` and `ios` folders it adds to `src-tauri/icons`.
+- Logo and icon: the "Bleed" R, a white R whose leg flows past the edge of a crimson tile (Red picked it from four options: https://claude.ai/artifact/NxkyApKByTRk1Ayt5aqzFx). The source is `app-icon.svg`; after changing it, run `npx tauri icon app-icon.svg` and delete the `android` and `ios` folders it adds to `src-tauri/icons`. A dev build keeps the old icon until `src-tauri/build.rs` is touched.
 - Colors: Crimson (red accent on neutral grays), chosen by Red. Warnings and deletes use amber (`--danger`) so they stand apart from the red accent.
 - Metric units wherever measurements appear
 - Readable contrast, keyboard access and layouts that work on small screens
@@ -199,4 +199,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Renamed the app Redflow, kept the identifier | Red's choice; keeps data and sign-in |
 | 2026-12-04 | Crimson colors, amber for warnings | Red's choice; red warnings would blend in |
 | 2026-12-04 | Repeating tasks move forward and leave a finished copy | Keeps notes linked and history counted |
-| 2026-12-04 | Redflow icon: tick and curve on crimson | Matches the new name and colors |
+| 2026-12-04 | Redflow logo: the Bleed R on crimson | Red's choice; replaced a tick icon Red disliked |
