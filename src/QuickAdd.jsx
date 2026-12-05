@@ -25,7 +25,14 @@ export default function QuickAdd() {
       if (saved) document.documentElement.dataset.theme = saved;
       input.current?.focus();
     });
-    return () => { stop.then((unlisten) => unlisten()); };
+    // Clicking another window puts the box away. The window's own focus event doesn't
+    // always arrive on Windows, but the page's does.
+    const away = () => invoke("hide_quick_add");
+    window.addEventListener("blur", away);
+    return () => {
+      stop.then((unlisten) => unlisten());
+      window.removeEventListener("blur", away);
+    };
   }, []);
 
   const close = () => invoke("hide_quick_add");

@@ -96,7 +96,7 @@ function ExtraFolder({ onError, onCopied }) {
   return (
     <div className="extra-folder">
       <div>
-        Copies also go to <strong className="path">{status.folder}Redflow backups</strong>
+        Copies also go to <strong className="path">{status.copies_in}</strong>
       </div>
       {status.problem
         ? <div className="warning" role="alert">The last copy didn't work. {status.problem}</div>

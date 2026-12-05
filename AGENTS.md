@@ -27,10 +27,14 @@ Instructions for AI agents working on this project.
 - An event uses its own Google color when it has one (Google's named colors, mapped in `event_color` in `google.rs`), else its calendar's. Unanswered invitations are outlined, as in Google, and say "Not answered"; "Maybe" answers say so. Answering happens in Google ("Open in Google").
 - Google holds the original events. The database keeps a copy (31 days back, 366 ahead) for offline viewing. It is refreshed at start, every 5 minutes and when the app gets focus. Changing events needs the internet.
 - Editing or deleting a repeating event affects only that day. Guests are not emailed. Events Red can't change show "Open in Google".
-- Settings holds the Google Calendar connection and Backups.
-- Backups: copies of the database in `backups` next to `tasks.db` (`daily-YYYY-MM-DD.db`, `manual-…`, `before-restore-…`). One daily copy at start and checked hourly, 14 kept; 10 made by hand; 5 made before a restore. Restore checks the copy, saves the current data, replaces it and restarts the app. All on this computer: copying the folder elsewhere is up to Red.
+- Settings holds Reminders and quick add, the Google Calendar connection, and Backups.
+- Backups: copies of the database in `backups` next to `tasks.db` (`daily-YYYY-MM-DD.db`, `manual-…`, `before-restore-…`). One daily copy at start and checked hourly, 14 kept; 10 made by hand; 5 made before a restore. Restore checks the copy, saves the current data, replaces it and restarts the app. Red can also choose a second folder (such as OneDrive): every backup is then copied into a "Redflow backups" folder inside it, after each backup and hourly, and old ones are pruned there by the same rules. The choice is the `backup_extra_folder` setting. If the folder is missing, Settings says why the copy failed.
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
 - When tasks are overdue, the dashboard opens with "Plan overdue tasks": Today, Tomorrow or another day for each, or all to today. Moving a repeating task restarts its repeats from the new date.
+- Reminders are Windows notifications sent by a background thread every 30 seconds, also with the window closed: once a day at a chosen time (default 9:00) listing open tasks due today or overdue, and a chosen number of minutes (default 10) before each timed calendar event, skipping declined ones. Either can be turned off. Development builds show them as "Windows PowerShell"; installed builds show Redflow.
+- Quick add: Ctrl+Shift+Space (Cmd on a Mac) in any program opens a small always-on-top box (window `quick-add`, made hidden at start). Enter adds the task with no date, today or tomorrow; Esc or clicking elsewhere hides it. Also in the tray menu. If another program owns the keys, Settings says so.
+- The sidebar search looks through everything: tasks (including their checklist steps), projects, notes and calendar events, shown together on a Search page. Ctrl+F or Ctrl+K jumps to it; Esc clears it.
+- A task can hold a checklist of steps (the `task_steps` table). The row shows "done/total"; deleting the task deletes its steps. When a repeating task moves to its next date, its steps are unticked.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
 - Latest installer: 0.3.0 (2026-12-04), the first with Google Calendar, still named Task Dashboard.
 - The app is named Redflow. The identifier `com.taskdashboard.desktop`, the project folder and the program file keep the old name, so Red's data and Google sign-in stay where they are. The next installer installs as a new app named Redflow: Red must uninstall Task Dashboard and leave its "delete app data" box unticked, or both copies would share one database.
@@ -159,6 +163,10 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - `src/SettingsPage.jsx`: connecting Google and choosing calendars
 - `src-tauri/src/google.rs` and `google_commands.rs`: sign-in and talking to Google, and the commands the screen calls
 - `src/BackupsCard.jsx` and `src-tauri/src/backup.rs`: the Backups card, and making, pruning and restoring copies
+- `src/RemindersCard.jsx`, `src-tauri/src/reminders.rs` and `settings.rs`: reminder settings and rules, and small saved choices
+- `src/QuickAdd.jsx` and `src-tauri/src/quick_add.rs`: the quick add box, its window and key combination
+- `src/SearchResults.jsx`: searching everything
+- `src/Checklist.jsx`: the steps inside a task
 - `src-tauri/src/calendar.rs`: the local copy of calendars and events, and its tests
 - `src-tauri/src/notes.rs`: note storage and its tests
 - `src-tauri/src/tray.rs`: the tray icon and its menu
@@ -211,3 +219,4 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Archive projects instead of only deleting them | Keeps finished work out of the way without losing it |
 | 2026-12-04 | Daily planning card for overdue tasks | From the original layout; Red's choice |
 | 2026-12-04 | Private GitHub copy of the code | Off-computer copy of the code; Red approved |
+| 2026-12-04 | Second backup folder, reminders, quick add, search everything, checklists | Red's choice of 5 suggestions; adds Tauri's official dialog, notification and global-shortcut plugins |

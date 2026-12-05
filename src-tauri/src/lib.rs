@@ -31,6 +31,8 @@ struct Backups(PathBuf);
 struct ExtraCopies {
     /// The folder the user picked, if any.
     folder: Option<String>,
+    /// The folder inside it that holds the copies.
+    copies_in: Option<String>,
     /// When the last check found every backup copied, as a local time.
     checked_at: Option<String>,
     /// Why the last copy failed, if it did.
@@ -258,7 +260,7 @@ fn back_up_now(app: AppHandle) -> Result<(), String> {
 /// Copies new backups to the second folder, if one is chosen, and records how it went.
 fn copy_to_extra_folder(app: &AppHandle) -> ExtraCopies {
     let folder = with_db(app, |conn| settings::get(conn, backup::EXTRA_FOLDER_KEY)).unwrap_or(None);
-    let mut status = ExtraCopies { folder: folder.clone(), ..Default::default() };
+    let mut status = extra_status_for(folder.clone());
     if let Some(folder) = folder {
         let extra = backup::extra_folder(std::path::Path::new(&folder));
         match backup::mirror(&app.state::<Backups>().0, &extra) {
@@ -275,12 +277,18 @@ fn copy_to_extra_folder(app: &AppHandle) -> ExtraCopies {
     status
 }
 
+fn extra_status_for(folder: Option<String>) -> ExtraCopies {
+    let copies_in =
+        folder.as_ref().map(|f| backup::extra_folder(std::path::Path::new(f)).to_string_lossy().into_owned());
+    ExtraCopies { folder, copies_in, ..Default::default() }
+}
+
 #[tauri::command]
 fn extra_backup_status(app: AppHandle) -> Result<ExtraCopies, String> {
     let status = app.state::<ExtraStatus>().0.lock().map_err(|e| e.to_string())?.clone();
     let folder = with_db(&app, |conn| settings::get(conn, backup::EXTRA_FOLDER_KEY))?;
     // Before the first check since the app started, only the folder is known.
-    Ok(if status.folder == folder { status } else { ExtraCopies { folder, ..Default::default() } })
+    Ok(if status.folder == folder { status } else { extra_status_for(folder) })
 }
 
 /// Asks for a folder, saves the choice and copies the backups there. None when the user cancels.
