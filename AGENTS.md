@@ -1,0 +1,142 @@
+# AGENTS.md
+
+Instructions for AI agents working on this project.
+
+## Project
+
+**Task Management Dashboard**: a personal dashboard for tracking tasks, productivity and projects, and for taking notes.
+
+**Status:** first version in progress.
+
+### Where things stand (2026-12-04)
+
+- Project folder: `C:UsersandreProjects	ask-dashboard`. This copy of AGENTS.md is the current one.
+- Red approved the first-screen mockup: https://claude.ai/artifact/2L9EFSdbtYHE1fquHfUnMz
+- Written: sidebar, add and complete tasks, Today's focus, search, light and dark toggle, SQLite storage.
+- Left out of the mockup for now: project and priority labels on tasks, and the sample project list. Nothing can set them yet.
+- My tasks, Projects, Notes and Settings appear in the sidebar as "Soon".
+- Today's focus shows every unfinished task plus those finished today.
+- Git is set up locally. A private GitHub repository for off-computer backup is still only a suggestion.
+
+## Owner
+
+Red, the main user. The app may later be shared with others. Red builds with AI assistance and has no formal coding background.
+
+- Explain choices and trade-offs in plain language.
+- Give exact, copy-pasteable steps for anything Red has to run or configure.
+- Say what changed and how to check that it works.
+
+## Core areas
+
+These describe the intended scope. Details are not final.
+
+| Area | Purpose |
+|---|---|
+| Tasks | Create, edit, complete and prioritize tasks, with due dates |
+| Projects | Group related tasks and show progress |
+| Productivity | Show what got done over time |
+| Notes | Capture notes, optionally linked to a task or project |
+
+## Platform
+
+A native desktop app on Red's computer: its own window, opened like any other app, not a browser tab.
+
+- No cloud hosting. Keep data on this computer.
+- Work without an internet connection.
+
+## Tech stack
+
+- **App framework:** Tauri
+- **Data:** SQLite, one local file on each user's computer
+- **Screens:** React with JavaScript and plain CSS, built with Vite
+- **Database access:** Rust, using the `rusqlite` library
+
+Ask Red before adding frameworks, services or other major dependencies. Prefer few dependencies, free tools and data that can be exported and backed up.
+
+## Platforms and sharing
+
+- Windows is the primary platform. Red develops and tests on it.
+- The app may be shared with Mac users, so keep code cross-platform: no Windows-only paths, shortcuts or APIs.
+- Mac builds cannot be made on Windows. They need a Mac or a macOS build service such as GitHub Actions.
+- Sharing without Mac security warnings needs Apple code signing and notarization (paid Apple Developer account).
+- Each user's data stays on their own computer. Never bundle Red's data into a shared build.
+
+## Design
+
+- Clean and minimal, with no glow effects or heavy lines
+- Light and dark themes, switched with a toggle. Define colors as shared variables so both stay consistent.
+- Metric units wherever measurements appear
+- Readable contrast, keyboard access and layouts that work on small screens
+
+### Layout reference
+
+Inspired by a screenshot Red shared (an app called Cadence). Use it for ideas; do not copy its name or branding.
+
+- Left sidebar: new task, search, main views, active projects, notes and settings
+- Top of dashboard: date, greeting and a short note on what needs attention
+- Summary cards: active, completed today, overdue, upcoming and weekly completion
+- Main column: today's focus list and daily planning for overdue tasks
+- Side column: weekly productivity bar chart and project progress bars
+
+### First version
+
+- Sidebar
+- Add and complete tasks
+- Today's focus list
+- Light and dark mode toggle
+
+Summary cards, the weekly chart, project progress and daily planning come later.
+
+The screenshot also shows inbox, calendar, areas, habits and streaks, which are not in scope unless Red asks.
+
+## Working rules
+
+- Make small, focused changes. Get one feature working before starting the next.
+- Ask before adding features, dependencies or paid services.
+- Ask before deleting data or changing how it is stored.
+- Never commit passwords, API keys or tokens. Never hard-code them.
+- Test a change before calling it done. If you could not test it, say so.
+- Keep this file current when a decision is made or a command is added.
+
+## Commands
+
+Run these in the project folder.
+
+| Command | What it does |
+|---|---|
+| `npm install` | Download the packages (first time only) |
+| `npm run tauri dev` | Open the app for development; the first run takes several minutes |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | Test the task storage |
+| `npm run tauri build` | Make an installer |
+
+Windows needs Node.js, Rust and Microsoft C++ Build Tools.
+
+### Where things are
+
+- `src/App.jsx` and `src/App.css`: the screen, and the colors for both themes
+- `src-tauri/src/db.rs`: storage and its tests. To change the layout, add a step to `migrate`; never edit an old step.
+- `src-tauri/src/lib.rs`: the commands the screen can call
+- Red's tasks: `%APPDATA%com.taskdashboard.desktop	asks.db`, outside the project. Changing `identifier` in `tauri.conf.json` makes the app look in a different folder.
+- To test without touching Red's tasks, run with another identifier: `npm run tauri dev -- --config <file>`, where the file contains `{"identifier":"com.taskdashboard.test"}`.
+
+## Open decisions
+
+- [ ] How Mac builds are made and whether to pay for Apple signing
+- [ ] How to back up and export data
+- [ ] Integrations (for example Trello or a calendar)
+- [ ] Which productivity measures to track
+
+## Decision log
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-04 | Created AGENTS.md | Set shared guidance before building |
+| 2026-12-04 | Localhost desktop app | Red's choice |
+| 2026-12-04 | Native desktop app instead of a browser-based localhost app | Red's preference |
+| 2026-12-04 | Tauri with SQLite | Light native app with local data |
+| 2026-12-04 | Windows first, keep Mac support possible | Red uses Windows and may share with Mac users |
+| 2026-12-04 | Light and dark mode toggle | Red's choice |
+| 2026-12-04 | First version: sidebar, tasks and Today's focus | Charts need real task data first |
+| 2026-12-04 | React for the screens | Red's choice |
+| 2026-12-04 | Project moved to the Projects folder | Keeps it apart from Claude's own files |
+| 2026-12-04 | First-screen mockup approved | Red's choice |
