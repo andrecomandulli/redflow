@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { dayLabel } from "./dates";
-import NoteEditor from "./NoteEditor";
+import NoteEditor, { StickyNotice } from "./NoteEditor";
 
 export function noteName(note) {
   return note.title.trim() || note.body.trim().split("\n")[0].slice(0, 80) || "Untitled note";
@@ -17,6 +17,7 @@ export function NoteList({ notes, today, activeId, showLink, onOpen }) {
             <span className="details">
               <span>{dayLabel(note.updated_on, today)}</span>
               {showLink && note.link_name && <span>{note.link_name}</span>}
+              {note.is_sticky && <span className="sticky-tag" data-color={note.color}>Sticky</span>}
             </span>
           </button>
         </li>
@@ -31,6 +32,8 @@ export default function NotesPage({ notes, open, today, search, projects, tasks,
   const visible = notes.filter((n) =>
     [n.title, n.body, n.link_name ?? ""].some((text) => text.toLowerCase().includes(search)));
 
+  const openSticky = open?.id && notes.find((n) => n.id === open.id && n.is_sticky);
+
   function afterDelete() {
     onOpen(undefined);
     onSaved(null, null);
@@ -44,7 +47,9 @@ export default function NotesPage({ notes, open, today, search, projects, tasks,
         <NoteList notes={visible} today={today} activeId={open?.id} showLink onOpen={onOpen} />
         {search && visible.length === 0 && <div className="muted">No notes match your search.</div>}
       </section>
-      {open ? (
+      {openSticky ? (
+        <StickyNotice note={openSticky} onError={onError} />
+      ) : open ? (
         <NoteEditor
           key={open.key}
           noteId={open.id}

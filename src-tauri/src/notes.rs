@@ -7,7 +7,13 @@ use serde::{Deserialize, Serialize};
 pub struct Note {
     pub id: i64,
     pub title: String,
+    /// The text without formatting.
     pub body: String,
+    /// The formatted text as editor JSON. Missing in notes from before formatting.
+    pub content: Option<String>,
+    pub color: String,
+    pub is_sticky: bool,
+    pub on_top: bool,
     pub project_id: Option<i64>,
     pub task_id: Option<i64>,
     /// The name of the linked project or task.
@@ -22,12 +28,31 @@ pub struct Note {
 pub struct NoteDetails {
     pub title: String,
     pub body: String,
+    pub content: Option<String>,
     pub project_id: Option<i64>,
     pub task_id: Option<i64>,
 }
 
+/// Where a sticky's window is, in screen pixels.
+#[derive(Debug, PartialEq)]
+pub struct Place {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug)]
+pub struct Sticky {
+    pub on_top: bool,
+    pub place: Option<Place>,
+}
+
+pub const COLORS: [&str; 7] = ["yellow", "orange", "pink", "purple", "blue", "green", "gray"];
+
 const SELECT: &str = "SELECT n.id, n.title, n.body, n.project_id, n.task_id,
-            coalesce(p.name, t.title), date(n.updated_at, 'localtime')
+            coalesce(p.name, t.title), date(n.updated_at, 'localtime'),
+            n.content, n.color, n.is_sticky, n.on_top
      FROM notes n
      LEFT JOIN projects p ON p.id = n.project_id
      LEFT JOIN tasks t ON t.id = n.task_id";
@@ -41,6 +66,10 @@ fn read(row: &Row) -> Result<Note> {
         task_id: row.get(4)?,
         link_name: row.get(5)?,
         updated_on: row.get(6)?,
+        content: row.get(7)?,
+        color: row.get(8)?,
+        is_sticky: row.get(9)?,
+        on_top: row.get(10)?,
     })
 }
 
@@ -58,8 +87,9 @@ pub fn get(conn: &Connection, id: i64) -> Result<Option<Note>> {
 /// Returns the new note's id.
 pub fn add(conn: &Connection, note: &NoteDetails) -> Result<i64> {
     conn.execute(
-        "INSERT INTO notes (title, body, project_id, task_id) VALUES (?1, ?2, ?3, ?4)",
-        params![note.title, note.body, note.project_id, note.task_id],
+        "INSERT INTO notes (title, body, content, project_id, task_id)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![note.title, note.body, note.content, note.project_id, note.task_id],
     )?;
     Ok(conn.last_insert_rowid())
 }
@@ -67,12 +97,75 @@ pub fn add(conn: &Connection, note: &NoteDetails) -> Result<i64> {
 /// Returns false when no note has that id.
 pub fn update(conn: &Connection, id: i64, note: &NoteDetails) -> Result<bool> {
     let changed = conn.execute(
-        "UPDATE notes SET title = ?2, body = ?3, project_id = ?4, task_id = ?5,
-                updated_at = CURRENT_TIMESTAMP
+        "UPDATE notes SET title = ?2, body = ?3, content = ?4, project_id = ?5,
+                task_id = ?6, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?1",
-        params![id, note.title, note.body, note.project_id, note.task_id],
+        params![id, note.title, note.body, note.content, note.project_id, note.task_id],
     )?;
     Ok(changed == 1)
+}
+
+/// Saves only the text, for stickies. Their link may have changed in the main app.
+/// Returns false when no note has that id.
+pub fn update_text(conn: &Connection, id: i64, note: &NoteDetails) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE notes SET title = ?2, body = ?3, content = ?4, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?1",
+        params![id, note.title, note.body, note.content],
+    )?;
+    Ok(changed == 1)
+}
+
+pub fn set_color(conn: &Connection, id: i64, color: &str) -> Result<bool> {
+    let changed = conn.execute("UPDATE notes SET color = ?2 WHERE id = ?1", params![id, color])?;
+    Ok(changed == 1)
+}
+
+pub fn set_sticky(conn: &Connection, id: i64, is_sticky: bool) -> Result<bool> {
+    let changed =
+        conn.execute("UPDATE notes SET is_sticky = ?2 WHERE id = ?1", params![id, is_sticky])?;
+    Ok(changed == 1)
+}
+
+pub fn set_on_top(conn: &Connection, id: i64, on_top: bool) -> Result<bool> {
+    let changed = conn.execute("UPDATE notes SET on_top = ?2 WHERE id = ?1", params![id, on_top])?;
+    Ok(changed == 1)
+}
+
+pub fn set_place(conn: &Connection, id: i64, place: &Place) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE notes SET sticky_x = ?2, sticky_y = ?3, sticky_width = ?4, sticky_height = ?5
+         WHERE id = ?1",
+        params![id, place.x, place.y, place.width, place.height],
+    )?;
+    Ok(changed == 1)
+}
+
+pub fn sticky(conn: &Connection, id: i64) -> Result<Option<Sticky>> {
+    conn.query_row(
+        "SELECT on_top, sticky_x, sticky_y, sticky_width, sticky_height FROM notes WHERE id = ?1",
+        params![id],
+        |row| {
+            let place = match row.get(1)? {
+                Some(x) => Some(Place {
+                    x,
+                    y: row.get(2)?,
+                    width: row.get(3)?,
+                    height: row.get(4)?,
+                }),
+                None => None,
+            };
+            Ok(Sticky { on_top: row.get(0)?, place })
+        },
+    )
+    .optional()
+}
+
+/// The ids of notes that are out as stickies.
+pub fn open_stickies(conn: &Connection) -> Result<Vec<i64>> {
+    let mut stmt = conn.prepare("SELECT id FROM notes WHERE is_sticky ORDER BY id")?;
+    let rows = stmt.query_map([], |row| row.get(0))?;
+    rows.collect()
 }
 
 /// Permanently removes one note. Returns false when no note has that id.
@@ -131,6 +224,32 @@ mod tests {
         assert_eq!(notes.len(), 2);
         assert!(notes.iter().all(|n| n.project_id.is_none() && n.task_id.is_none()));
         assert!(notes.iter().all(|n| n.link_name.is_none()));
+    }
+
+    #[test]
+    fn stickies_remember_their_settings_and_keep_links() {
+        let conn = test_db();
+        let id = add(&conn, &note("Sticky", Some(1), None)).unwrap();
+        let fresh = sticky(&conn, id).unwrap().unwrap();
+        assert!(fresh.on_top && fresh.place.is_none());
+        assert!(open_stickies(&conn).unwrap().is_empty());
+
+        // Screens to the left of the main one have negative positions.
+        let place = Place { x: -900, y: 40, width: 320, height: 280 };
+        set_sticky(&conn, id, true).unwrap();
+        set_on_top(&conn, id, false).unwrap();
+        set_place(&conn, id, &place).unwrap();
+        set_color(&conn, id, "blue").unwrap();
+        let saved = sticky(&conn, id).unwrap().unwrap();
+        assert_eq!((saved.on_top, saved.place), (false, Some(place)));
+        assert_eq!(open_stickies(&conn).unwrap(), [id]);
+
+        let text = NoteDetails { content: Some("{}".into()), ..note("Renamed", None, None) };
+        assert!(update_text(&conn, id, &text).unwrap());
+        let saved = get(&conn, id).unwrap().unwrap();
+        assert_eq!((saved.title.as_str(), saved.project_id), ("Renamed", Some(1)));
+        assert_eq!((saved.color.as_str(), saved.content.as_deref()), ("blue", Some("{}")));
+        assert!(saved.is_sticky && !saved.on_top);
     }
 
     #[test]

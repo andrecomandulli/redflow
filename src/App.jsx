@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import AddTask from "./AddTask";
 import { toDay } from "./dates";
 import NotesPage, { NoteList } from "./NotesPage";
@@ -91,8 +92,12 @@ export default function App() {
     setNotes(nextNotes);
   }
 
+  // Loads everything, and again whenever a sticky note changes.
   useEffect(() => {
-    refresh().catch((e) => setError(`Could not load your tasks. ${e}`));
+    const load = () => refresh().catch((e) => setError(`Could not load your tasks. ${e}`));
+    load();
+    const stop = listen("notes-changed", load);
+    return () => { stop.then((unlisten) => unlisten()); };
   }, []);
 
   function go(next) {

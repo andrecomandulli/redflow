@@ -1,12 +1,13 @@
 mod db;
 mod notes;
+mod sticky;
 mod tray;
 
 use db::TaskDetails;
 use notes::{Note, NoteDetails};
 use rusqlite::Connection;
 use std::sync::Mutex;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Manager, State};
 
 struct Db(Mutex<Connection>);
 
@@ -134,6 +135,37 @@ fn delete_note(db: State<Db>, id: i64) -> Result<(), String> {
     require_found(notes::delete(&conn, id))
 }
 
+#[tauri::command]
+fn update_note_text(db: State<Db>, id: i64, details: NoteDetails) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(notes::update_text(&conn, id, &details))
+}
+
+#[tauri::command]
+fn set_note_color(db: State<Db>, id: i64, color: String) -> Result<(), String> {
+    if !notes::COLORS.contains(&color.as_str()) {
+        return Err("That color isn't available.".into());
+    }
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    require_found(notes::set_color(&conn, id, &color))
+}
+
+// These are async because creating a window in a normal command freezes on Windows.
+#[tauri::command]
+async fn open_sticky(app: AppHandle, id: i64) -> Result<(), String> {
+    sticky::open(&app, id)
+}
+
+#[tauri::command]
+async fn close_sticky(app: AppHandle, id: i64) -> Result<(), String> {
+    sticky::close(&app, id)
+}
+
+#[tauri::command]
+async fn set_sticky_on_top(app: AppHandle, id: i64, on_top: bool) -> Result<(), String> {
+    sticky::set_on_top(&app, id, on_top)
+}
+
 pub fn run() {
     tauri::Builder::default()
         // Opening the app again shows the running copy instead of starting a second one.
@@ -145,9 +177,16 @@ pub fn run() {
             db::migrate(&conn)?;
             app.manage(Db(Mutex::new(conn)));
             tray::create(app)?;
+            sticky::restore(app.handle());
             Ok(())
         })
-        .on_window_event(tray::hide_on_close)
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                tray::hide_on_close(window, event);
+            } else {
+                sticky::on_window_event(window, event);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             list_tasks,
             add_task,
@@ -162,7 +201,12 @@ pub fn run() {
             get_note,
             add_note,
             update_note,
-            delete_note
+            delete_note,
+            update_note_text,
+            set_note_color,
+            open_sticky,
+            close_sticky,
+            set_sticky_on_top
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

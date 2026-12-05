@@ -259,14 +259,94 @@ li label input:checked::after { content: "\2713"; color: var(--on-accent); font-
 .note-editor { max-width: none; min-height: 420px; }
 .note-empty { padding: 20px 0; }
 
-.note-title, .note-editor textarea, .note-editor select {
+.note-title, .text-editor, .note-editor select {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
 }
 
 .note-title { min-height: 44px; padding: 0 12px; font-size: 17px; font-weight: 600; }
-.note-editor textarea { min-height: 45vh; padding: 12px; line-height: 1.5; resize: vertical; }
+
+.text-editor { display: flex; flex-direction: column; min-height: 0; }
+.text-editor:focus-within { border-color: var(--accent); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-bottom: 1px solid var(--line); }
+
+.toolbar button, .sticky-bar button {
+  display: grid;
+  place-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.toolbar button:hover, .toolbar button[aria-pressed="true"], .sticky-bar button:hover { background: var(--soft); }
+.toolbar button[aria-pressed="true"] { color: var(--accent); }
+
+.text-area { display: flex; flex: 1; min-height: 0; overflow-y: auto; }
+.text-area .tiptap { flex: 1; min-width: 0; padding: 12px; outline: none; line-height: 1.5; overflow-wrap: anywhere; }
+.note-editor .tiptap { min-height: 40vh; }
+.tiptap > * { margin: 0 0 6px; }
+.tiptap h2 { font-size: 18px; line-height: 1.35; }
+.tiptap ul, .tiptap ol { padding-left: 22px; }
+.tiptap ul { list-style: disc; }
+.tiptap li { border: 0; }
+.tiptap li p { margin: 0; }
+.tiptap ul[data-type="taskList"] { padding: 0; list-style: none; }
+.tiptap ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: 8px; }
+.tiptap ul[data-type="taskList"] li > label { flex: none; min-height: 0; padding: 3px 0 0; }
+.tiptap ul[data-type="taskList"] li > label input { width: 16px; height: 16px; border-radius: 4px; }
+.tiptap ul[data-type="taskList"] li > label span { display: none; }
+.tiptap ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+.tiptap li[data-checked="true"] > div > p { color: var(--muted); text-decoration: line-through; }
+
+.tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+[data-color="yellow"] { --note: #fdf0a8; }
+[data-color="orange"] { --note: #fcd9b0; }
+[data-color="pink"] { --note: #f9d0de; }
+[data-color="purple"] { --note: #e0d6f9; }
+[data-color="blue"] { --note: #cbe3fa; }
+[data-color="green"] { --note: #d0eccb; }
+[data-color="gray"] { --note: #e3e4e8; }
+
+.sticky-tag { padding: 0 6px; border-radius: 4px; background: var(--note); color: #1c1d21; }
+
+/* Stickies keep dark text on a light color in both themes. */
+.sticky {
+  color-scheme: light;
+  --text: #1c1d21;
+  --muted: #45464d;
+  --line: rgb(0 0 0 / 14%);
+  --soft: rgb(0 0 0 / 10%);
+  --accent: #1c1d21;
+  --on-accent: #ffffff;
+  --danger: #8a1a1e;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--note);
+  color: var(--text);
+}
+
+.sticky-bar { flex: none; display: flex; justify-content: flex-end; gap: 2px; padding: 4px; background: var(--soft); cursor: move; }
+.sticky .note-title { flex: none; min-height: 38px; border: 0; border-radius: 0; background: transparent; font-size: 16px; }
+.sticky .note-title:focus-visible { outline-offset: -2px; }
+.sticky .text-editor { flex: 1; border: 0; background: transparent; }
+.sticky .toolbar { order: 1; border: 0; border-top: 1px solid var(--line); }
+.sticky .tiptap { padding-top: 4px; }
+.sticky .error { padding: 6px 12px; }
+.swatches { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.swatches button { width: 28px; height: 28px; padding: 0; border: 1px solid var(--muted); border-radius: 50%; background: var(--note); }
+.swatches button[aria-pressed="true"] { border: 3px solid var(--text); }
 .note-editor select { min-height: 44px; max-width: 240px; padding: 0 12px; }
 .note-status { flex: 1; padding: 0 8px; }
 
@@ -281,3 +361,5 @@ li label input:checked::after { content: "\2713"; color: var(--on-accent); font-
   .row { flex-wrap: wrap; }
   .row > label, .project-link, .question { flex-basis: 100%; }
 }
+
+.quiet:disabled, .secondary:disabled { opacity: 0.5; }

@@ -1,18 +1,7 @@
-import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ConfirmDelete, useRowMode } from "./rows";
-
-const SAVE_DELAY = 500;
-const EMPTY_NOTE = { title: "", body: "", projectId: null, taskId: null };
-
-// Saves run one at a time, and opening a note waits for them. This way a note
-// that is closed and quickly reopened never shows, or saves, older text.
-let queue = Promise.resolve();
-function enqueue(action) {
-  const result = queue.then(action);
-  queue = result.catch(() => {});
-  return result;
-}
+import TextEditor from "./TextEditor";
+import { useNote } from "./useNote";
 
 function LinkSelect({ values, linkName, projects, tasks, onChange }) {
   const { projectId, taskId } = values;
@@ -47,89 +36,22 @@ function LinkSelect({ values, linkName, projects, tasks, onChange }) {
   );
 }
 
-/** Edits one note and saves it automatically. A `noteId` of null starts a new note. */
+/** Edits one note in the main app. A `noteId` of null starts a new note. */
 export default function NoteEditor({ noteId, projects, tasks, onSaved, onDeleted, onError }) {
   const row = useRowMode();
-  const [values, setValues] = useState(noteId ? null : EMPTY_NOTE);
-  const [linkName, setLinkName] = useState(null);
-  const [status, setStatus] = useState("");
-  const id = useRef(noteId);
-  const latest = useRef(EMPTY_NOTE);
-  const saved = useRef(EMPTY_NOTE);
-  const timer = useRef(null);
-  const deleted = useRef(false);
+  const { note, values, status, edit, finish, isBlank } = useNote(noteId, {
+    updateCommand: "update_note",
+    onSaved,
+    onError,
+  });
 
-  useEffect(() => {
-    if (!noteId) return;
-    let current = true;
-    enqueue(() => invoke("get_note", { id: noteId }))
-      .then((note) => {
-        if (!current) return;
-        const loaded = {
-          title: note.title,
-          body: note.body,
-          projectId: note.project_id,
-          taskId: note.task_id,
-        };
-        latest.current = saved.current = loaded;
-        setLinkName(note.link_name);
-        setValues(loaded);
-      })
-      .catch((e) => current && onError(`Could not open the note. ${e}`));
-    return () => { current = false; };
-  }, []);
+  const makeSticky = () =>
+    finish((id) => invoke("open_sticky", { id }), "Could not open the sticky note.");
 
-  function save() {
-    clearTimeout(timer.current);
-    if (latest.current === saved.current) return;
-    enqueue(async () => {
-      const details = latest.current;
-      if (deleted.current || details === saved.current) return;
-      if (!id.current && !details.title.trim() && !details.body.trim()) return;
-      try {
-        if (id.current) await invoke("update_note", { id: id.current, details });
-        else id.current = await invoke("add_note", { details });
-        saved.current = details;
-        if (latest.current === details) setStatus("Saved");
-        onSaved(id.current);
-      } catch (e) {
-        setStatus("Not saved");
-        onError(`Could not save the note. ${e}`);
-      }
-    });
-  }
-
-  // Saves at once when the note is closed, or when the app loses focus. Quitting
-  // from the tray always takes focus away first.
-  useEffect(() => {
-    window.addEventListener("blur", save);
-    return () => {
-      window.removeEventListener("blur", save);
-      save();
-    };
-  }, []);
-
-  function edit(change) {
-    latest.current = { ...latest.current, ...change };
-    setValues(latest.current);
-    setStatus("Saving…");
-    clearTimeout(timer.current);
-    timer.current = setTimeout(save, SAVE_DELAY);
-  }
-
-  function remove() {
-    clearTimeout(timer.current);
-    return enqueue(async () => {
-      try {
-        if (id.current) await invoke("delete_note", { id: id.current });
-        deleted.current = true;
-        onDeleted();
-        return true;
-      } catch (e) {
-        onError(`Could not delete the note. ${e}`);
-        return false;
-      }
-    });
+  async function remove() {
+    const deleted = await finish((id) => invoke("delete_note", { id }), "Could not delete the note.", { discard: true });
+    if (deleted) onDeleted();
+    return deleted;
   }
 
   if (!values) return <section className="card note-editor" aria-label="Note" />;
@@ -145,23 +67,39 @@ export default function NoteEditor({ noteId, projects, tasks, onSaved, onDeleted
         value={values.title}
         onChange={(e) => edit({ title: e.target.value })}
       />
-      <textarea
-        aria-label="Note text"
-        placeholder="Write your note"
-        value={values.body}
-        onChange={(e) => edit({ body: e.target.value })}
-      />
+      <TextEditor values={values} onChange={edit} />
       {row.mode === "confirm" ? (
         <ConfirmDelete row={row} question="Delete this note? This can't be undone." onDelete={remove} />
       ) : (
         <div className="row">
-          <LinkSelect values={values} linkName={linkName} projects={projects} tasks={tasks} onChange={edit} />
+          <LinkSelect values={values} linkName={note?.link_name} projects={projects} tasks={tasks} onChange={edit} />
           <span className="muted note-status" role="status">{status}</span>
+          <button className="quiet" disabled={isBlank && !noteId} onClick={makeSticky}>Make sticky</button>
           <button ref={row.deleteButton} className="quiet" aria-label="Delete note" onClick={() => row.open("confirm")}>
             Delete
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Shown instead of the editor while the note is out as a sticky, so only one copy is edited. */
+export function StickyNotice({ note, onError }) {
+  async function run(command) {
+    try {
+      await invoke(command, { id: note.id });
+    } catch (e) {
+      onError(`Could not reach the sticky note. ${e}`);
+    }
+  }
+
+  return (
+    <section className="card" aria-label="Note">
+      <div>This note is open as a sticky note. Edit it there, or close it there to put it back here.</div>
+      <div className="row">
+        <button className="secondary" onClick={() => run("open_sticky")}>Show sticky</button>
+      </div>
     </section>
   );
 }

@@ -12,12 +12,14 @@ Instructions for AI agents working on this project.
 
 - Project folder: `C:UsersandreProjects	ask-dashboard`. This copy of AGENTS.md is the current one.
 - Red approved the first-screen mockup: https://claude.ai/artifact/2L9EFSdbtYHE1fquHfUnMz
-- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, summary cards, and notes.
+- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities, the My tasks page, projects with progress bars, the system tray, summary cards, notes with text formatting, and sticky notes.
 - Closing the window hides the app in the system tray. Quit is in the tray menu.
 - Deleting a project keeps its tasks, without a project. Project names must be different from each other.
 - The sidebar lists every project. There is no way to archive a finished one yet.
 - Summary cards: Active (all unfinished), Completed today, Overdue, Upcoming (due after today). The weekly completion card is waiting for the weekly chart.
 - Notes save automatically half a second after typing stops, and when the note closes or the app loses focus. A note can link to one project or one task. Deleting that project or task keeps the note.
+- A note can be popped out as a sticky: a small window with its own color, pin, place and size, reopened when the app starts. While it is out, it can only be edited there, so two copies never overwrite each other.
+- Formatted text is saved as editor JSON in `content`. `body` holds the same text without formatting, for search.
 - Settings appears in the sidebar as "Soon".
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
@@ -54,6 +56,7 @@ A native desktop app on Red's computer: its own window, opened like any other ap
 - **App framework:** Tauri
 - **Data:** SQLite, one local file on each user's computer
 - **Screens:** React with JavaScript and plain CSS, built with Vite
+- **Note formatting:** TipTap (free, MIT license, works offline)
 - **Database access:** Rust, using the `rusqlite` library
 
 Ask Red before adding frameworks, services or other major dependencies. Prefer few dependencies, free tools and data that can be exported and backed up.
@@ -129,7 +132,10 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - `src/TaskFields.jsx` and `src/dates.js`: project, priority and due date controls, and date wording
 - `src/ProjectsPage.jsx`: the project list and progress bars
 - `src/SummaryCards.jsx`: the counts at the top of the dashboard
-- `src/NotesPage.jsx` and `src/NoteEditor.jsx`: the note list, and the open note with automatic saving
+- `src/NotesPage.jsx` and `src/NoteEditor.jsx`: the note list, and the open note
+- `src/useNote.js`: loading and automatic saving, shared by the main editor and stickies
+- `src/TextEditor.jsx`: the formatting buttons and text box
+- `src/StickyNote.jsx` and `src-tauri/src/sticky.rs`: what a sticky shows, and its window. Sticky colors are listed in `StickyNote.jsx`, `notes.rs` and `App.css`.
 - `src/rows.jsx`: edit and delete steps shared by tasks and projects
 - `src-tauri/src/notes.rs`: note storage and its tests
 - `src-tauri/src/tray.rs`: the tray icon and its menu
@@ -165,3 +171,5 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Added Tauri's single-instance plugin | Stops a second copy starting while the app is hidden |
 | 2026-12-04 | Added projects; deleting one keeps its tasks | Avoids losing tasks by accident |
 | 2026-12-04 | Added notes, saved automatically | Nothing typed should be lost |
+| 2026-12-04 | Sticky notes stay on top unless unpinned | Red's choice |
+| 2026-12-04 | TipTap for text formatting | Red approved the add-on |

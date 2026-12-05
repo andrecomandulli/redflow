@@ -94,6 +94,23 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              COMMIT;",
         )?;
     }
+    if version < 5 {
+        // `content` is the formatted text. `body` stays as the same text without
+        // formatting, for searching and for notes written before formatting existed.
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE notes ADD COLUMN content TEXT;
+             ALTER TABLE notes ADD COLUMN color TEXT NOT NULL DEFAULT 'yellow';
+             ALTER TABLE notes ADD COLUMN is_sticky INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE notes ADD COLUMN on_top INTEGER NOT NULL DEFAULT 1;
+             ALTER TABLE notes ADD COLUMN sticky_x INTEGER;
+             ALTER TABLE notes ADD COLUMN sticky_y INTEGER;
+             ALTER TABLE notes ADD COLUMN sticky_width INTEGER;
+             ALTER TABLE notes ADD COLUMN sticky_height INTEGER;
+             PRAGMA user_version = 5;
+             COMMIT;",
+        )?;
+    }
     Ok(())
 }
 
