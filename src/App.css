@@ -132,7 +132,26 @@ form .secondary { background: var(--soft); font-weight: 600; }
 ul { margin: 0; padding: 0; list-style: none; }
 li { border-top: 1px solid var(--line); }
 
+.row { display: flex; align-items: center; gap: 4px; min-height: 60px; }
+form.row { gap: 8px; }
+.question { flex: 1; min-width: 0; padding: 8px 10px; overflow-wrap: anywhere; }
+
+.quiet {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.quiet:hover { background: var(--soft); color: var(--text); }
+.quiet.danger { color: var(--danger); font-weight: 600; }
+
 li label {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -141,10 +160,10 @@ li label {
   cursor: pointer;
 }
 
-li span { min-width: 0; overflow-wrap: anywhere; }
+li label span { min-width: 0; overflow-wrap: anywhere; }
 li .done span { color: var(--muted); text-decoration: line-through; }
 
-li input {
+li label input {
   appearance: none;
   flex: none;
   display: grid;
@@ -157,8 +176,8 @@ li input {
   cursor: pointer;
 }
 
-li input:checked { background: var(--accent); }
-li input:checked::after { content: "\2713"; color: var(--on-accent); font-size: 12px; line-height: 1; }
+li label input:checked { background: var(--accent); }
+li label input:checked::after { content: "\2713"; color: var(--on-accent); font-size: 12px; line-height: 1; }
 
 @media (max-width: 640px) {
   .app { flex-direction: column; }

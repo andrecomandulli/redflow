@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import TaskRow from "./TaskRow";
 import "./App.css";
 
 const OWNER_NAME = "Red";
@@ -84,6 +85,31 @@ export default function App() {
     }
   }
 
+  async function renameTask(task, title) {
+    try {
+      await invoke("rename_task", { id: task.id, title });
+      setError("");
+      await refresh();
+      return true;
+    } catch (e) {
+      setError(`Could not save the change. ${e}`);
+      return false;
+    }
+  }
+
+  async function deleteTask(task) {
+    try {
+      await invoke("delete_task", { id: task.id });
+      setError("");
+      await refresh();
+      newTaskInput.current?.focus();
+      return true;
+    } catch (e) {
+      setError(`Could not delete the task. ${e}`);
+      return false;
+    }
+  }
+
   const all = tasks ?? [];
   const open = all.filter((t) => !t.done).length;
   const search = query.trim().toLowerCase();
@@ -149,12 +175,13 @@ export default function App() {
           </form>
           <ul>
             {visible.map((task) => (
-              <li key={task.id}>
-                <label className={task.done ? "done" : ""}>
-                  <input type="checkbox" checked={task.done} onChange={() => toggleTask(task)} />
-                  <span>{task.title}</span>
-                </label>
-              </li>
+              <TaskRow
+                key={task.id}
+                task={task}
+                onToggle={toggleTask}
+                onRename={renameTask}
+                onDelete={deleteTask}
+              />
             ))}
           </ul>
           {search && visible.length === 0 && <div className="muted">No tasks match your search.</div>}

@@ -58,6 +58,18 @@ pub fn set_done(conn: &Connection, id: i64, done: bool) -> Result<bool> {
     Ok(changed == 1)
 }
 
+/// Returns false when no task has that id.
+pub fn rename(conn: &Connection, id: i64, title: &str) -> Result<bool> {
+    let changed = conn.execute("UPDATE tasks SET title = ?2 WHERE id = ?1", params![id, title])?;
+    Ok(changed == 1)
+}
+
+/// Permanently removes one task. Returns false when no task has that id.
+pub fn delete(conn: &Connection, id: i64) -> Result<bool> {
+    let changed = conn.execute("DELETE FROM tasks WHERE id = ?1", params![id])?;
+    Ok(changed == 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +104,25 @@ mod tests {
         .unwrap();
         let titles: Vec<_> = list_today(&conn).unwrap().into_iter().map(|t| t.title).collect();
         assert_eq!(titles, ["old open"]);
+    }
+
+    #[test]
+    fn rename_and_delete_touch_only_one_task() {
+        let conn = test_db();
+        add(&conn, "Frist").unwrap();
+        add(&conn, "Second").unwrap();
+        let id = list_today(&conn).unwrap()[0].id;
+
+        assert!(rename(&conn, id, "First").unwrap());
+        let titles: Vec<_> = list_today(&conn).unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(titles, ["First", "Second"]);
+
+        assert!(delete(&conn, id).unwrap());
+        let titles: Vec<_> = list_today(&conn).unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(titles, ["Second"]);
+
+        assert!(!rename(&conn, id, "Gone").unwrap());
+        assert!(!delete(&conn, id).unwrap());
     }
 
     #[test]

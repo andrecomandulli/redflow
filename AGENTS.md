@@ -12,7 +12,7 @@ Instructions for AI agents working on this project.
 
 - Project folder: `C:UsersandreProjects	ask-dashboard`. This copy of AGENTS.md is the current one.
 - Red approved the first-screen mockup: https://claude.ai/artifact/2L9EFSdbtYHE1fquHfUnMz
-- Written: sidebar, add and complete tasks, Today's focus, search, light and dark toggle, SQLite storage.
+- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage.
 - Left out of the mockup for now: project and priority labels on tasks, and the sample project list. Nothing can set them yet.
 - My tasks, Projects, Notes and Settings appear in the sidebar as "Soon".
 - Today's focus shows every unfinished task plus those finished today.
@@ -116,6 +116,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 ### Where things are
 
 - `src/App.jsx` and `src/App.css`: the screen, and the colors for both themes
+- `src/TaskRow.jsx`: one task in the list, with its edit and delete steps
 - `src-tauri/src/db.rs`: storage and its tests. To change the layout, add a step to `migrate`; never edit an old step.
 - `src-tauri/src/lib.rs`: the commands the screen can call
 - Red's tasks: `%APPDATA%com.taskdashboard.desktop	asks.db`, outside the project. Changing `identifier` in `tauri.conf.json` makes the app look in a different folder.
