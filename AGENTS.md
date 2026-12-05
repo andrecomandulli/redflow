@@ -26,6 +26,7 @@ Instructions for AI agents working on this project.
 - Settings holds the Google Calendar connection.
 - Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
 - My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
+- Latest installer: 0.3.0 (2026-12-04), the first with Google Calendar.
 - Git is set up locally. A private GitHub repository for off-computer backup is still only a suggestion.
 
 ## Owner
