@@ -13,6 +13,18 @@ fn clean_title(title: &str) -> Result<&str, String> {
     }
 }
 
+fn check_details(conn: &Connection, priority: i64, due_date: Option<&str>) -> Result<(), String> {
+    if !(1..=3).contains(&priority) {
+        return Err("That priority isn't valid.".into());
+    }
+    if let Some(day) = due_date {
+        if !db::is_valid_day(conn, day).map_err(|e| e.to_string())? {
+            return Err("That due date isn't valid.".into());
+        }
+    }
+    Ok(())
+}
+
 fn require_found(result: rusqlite::Result<bool>) -> Result<(), String> {
     match result {
         Ok(true) => Ok(()),
@@ -22,23 +34,36 @@ fn require_found(result: rusqlite::Result<bool>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn list_today(db: State<Db>) -> Result<Vec<db::Task>, String> {
+fn list_tasks(db: State<Db>) -> Result<Vec<db::Task>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::list_today(&conn).map_err(|e| e.to_string())
+    db::list(&conn).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn add_task(db: State<Db>, title: String) -> Result<(), String> {
+fn add_task(
+    db: State<Db>,
+    title: String,
+    priority: i64,
+    due_date: Option<String>,
+) -> Result<(), String> {
     let title = clean_title(&title)?;
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::add(&conn, title).map_err(|e| e.to_string())
+    check_details(&conn, priority, due_date.as_deref())?;
+    db::add(&conn, title, priority, due_date.as_deref()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn rename_task(db: State<Db>, id: i64, title: String) -> Result<(), String> {
+fn update_task(
+    db: State<Db>,
+    id: i64,
+    title: String,
+    priority: i64,
+    due_date: Option<String>,
+) -> Result<(), String> {
     let title = clean_title(&title)?;
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::rename(&conn, id, title))
+    check_details(&conn, priority, due_date.as_deref())?;
+    require_found(db::update(&conn, id, title, priority, due_date.as_deref()))
 }
 
 #[tauri::command]
@@ -64,9 +89,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            list_today,
+            list_tasks,
             add_task,
-            rename_task,
+            update_task,
             set_task_done,
             delete_task
         ])

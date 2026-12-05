@@ -66,7 +66,7 @@ h2 { font-size: 17px; }
 
 .app-name { padding: 0 10px 14px; font-size: 16px; font-weight: 600; }
 
-.primary, .secondary, .search, form input {
+.primary, .secondary, .search, form input, form select {
   min-height: 44px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -125,15 +125,24 @@ header { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 }
 
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-form { display: flex; gap: 8px; }
-form input { flex: 1; min-width: 0; padding: 0 12px; background: var(--bg); }
+form { display: flex; flex-wrap: wrap; gap: 8px; }
+form input, form select { padding: 0 12px; background: var(--bg); }
+form .title-input { flex: 1 1 220px; min-width: 0; }
 form .secondary { background: var(--soft); font-weight: 600; }
 
 ul { margin: 0; padding: 0; list-style: none; }
 li { border-top: 1px solid var(--line); }
 
 .row { display: flex; align-items: center; gap: 4px; min-height: 60px; }
-form.row { gap: 8px; }
+form.row { gap: 8px; padding: 8px 0; }
+.group { margin-top: 12px; }
+.group ul { margin-top: 10px; }
+.count { font-size: 14px; font-weight: 400; }
+.due, .priority { font-size: 12px; color: var(--muted); }
+.due { display: block; margin-top: 3px; }
+.overdue { color: var(--danger); }
+.priority { flex: none; width: 52px; text-align: right; }
+.priority.high { color: var(--text); font-weight: 600; }
 .question { flex: 1; min-width: 0; padding: 8px 10px; overflow-wrap: anywhere; }
 
 .quiet {
@@ -161,7 +170,7 @@ li label {
 }
 
 li label span { min-width: 0; overflow-wrap: anywhere; }
-li .done span { color: var(--muted); text-decoration: line-through; }
+li .done .title { color: var(--muted); text-decoration: line-through; }
 
 li label input {
   appearance: none;

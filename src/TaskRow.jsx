@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { dueLabel } from "./dates";
+import TaskFields, { PRIORITIES } from "./TaskFields";
 
 /** One task. `mode` is "view", "edit" or "confirm" (asking before a delete). */
-export default function TaskRow({ task, onToggle, onRename, onDelete }) {
+export default function TaskRow({ task, today, onToggle, onUpdate, onDelete }) {
   const [mode, setMode] = useState("view");
-  const [title, setTitle] = useState(task.title);
+  const [title, setTitle] = useState("");
+  const [priority, setPriority] = useState(2);
+  const [dueDate, setDueDate] = useState("");
   const [busy, setBusy] = useState(false);
   const editButton = useRef(null);
   const deleteButton = useRef(null);
@@ -19,6 +23,8 @@ export default function TaskRow({ task, onToggle, onRename, onDelete }) {
 
   function startEdit() {
     setTitle(task.title);
+    setPriority(task.priority);
+    setDueDate(task.due_date ?? "");
     returnFocusTo.current = editButton;
     setMode("edit");
   }
@@ -36,9 +42,8 @@ export default function TaskRow({ task, onToggle, onRename, onDelete }) {
     event.preventDefault();
     const next = title.trim();
     if (!next || busy) return;
-    if (next === task.title) return setMode("view");
     setBusy(true);
-    const saved = await onRename(task, next);
+    const saved = await onUpdate(task, { title: next, priority, dueDate: dueDate || null });
     setBusy(false);
     if (saved) setMode("view");
   }
@@ -56,11 +61,13 @@ export default function TaskRow({ task, onToggle, onRename, onDelete }) {
         <form className="row" onSubmit={save} onKeyDown={cancelOnEscape}>
           <input
             autoFocus
+            className="title-input"
             aria-label="Task name"
             maxLength={500}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
+          <TaskFields priority={priority} dueDate={dueDate} onPriority={setPriority} onDueDate={setDueDate} />
           <button className="secondary" type="submit" disabled={busy || !title.trim()}>Save</button>
           <button className="quiet" type="button" onClick={() => setMode("view")}>Cancel</button>
         </form>
@@ -80,13 +87,22 @@ export default function TaskRow({ task, onToggle, onRename, onDelete }) {
     );
   }
 
+  const due = dueLabel(task, today);
+  const overdue = !task.done && task.due_date && task.due_date < today;
+
   return (
     <li>
       <div key="view" className="row">
         <label className={task.done ? "done" : ""}>
           <input type="checkbox" checked={task.done} onChange={() => onToggle(task)} />
-          <span>{task.title}</span>
+          <span>
+            <span className="title">{task.title}</span>
+            {due && <span className={overdue ? "due overdue" : "due"}>{due}</span>}
+          </span>
         </label>
+        <span className={task.priority === 1 && !task.done ? "priority high" : "priority"}>
+          {PRIORITIES[task.priority]}
+        </span>
         <button ref={editButton} className="quiet" aria-label={`Edit ${task.title}`} onClick={startEdit}>Edit</button>
         <button ref={deleteButton} className="quiet" aria-label={`Delete ${task.title}`} onClick={startDelete}>Delete</button>
       </div>

@@ -12,10 +12,11 @@ Instructions for AI agents working on this project.
 
 - Project folder: `C:UsersandreProjects	ask-dashboard`. This copy of AGENTS.md is the current one.
 - Red approved the first-screen mockup: https://claude.ai/artifact/2L9EFSdbtYHE1fquHfUnMz
-- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage.
-- Left out of the mockup for now: project and priority labels on tasks, and the sample project list. Nothing can set them yet.
-- My tasks, Projects, Notes and Settings appear in the sidebar as "Soon".
-- Today's focus shows every unfinished task plus those finished today.
+- Written: sidebar, add, complete, edit and delete tasks (delete asks first and is permanent), Today's focus, search, light and dark toggle, SQLite storage, due dates, priorities and the My tasks page.
+- Left out of the mockup for now: project labels on tasks and the sidebar project list. Projects are not built yet.
+- Projects, Notes and Settings appear in the sidebar as "Soon".
+- Today's focus shows unfinished tasks that are overdue, due today or undated, plus those finished today. Tasks with a future date appear only in My tasks.
+- My tasks groups tasks as Overdue, Today, Upcoming, No date and Completed (latest 100).
 - Git is set up locally. A private GitHub repository for off-computer backup is still only a suggestion.
 
 ## Owner
@@ -91,6 +92,8 @@ The screenshot also shows inbox, calendar, areas, habits and streaks, which are 
 
 ## Working rules
 
+- Do not build an installer until Red asks for one. Test with `npm run tauri dev`.
+- Red asked to keep building on suggestions: pick the next sensible step within the scope above, and explain it.
 - Make small, focused changes. Get one feature working before starting the next.
 - Ask before adding features, dependencies or paid services.
 - Ask before deleting data or changing how it is stored.
@@ -116,6 +119,7 @@ The installed app does not update itself. After a change, raise `version` in `sr
 ### Where things are
 
 - `src/App.jsx` and `src/App.css`: the screen, and the colors for both themes
+- `src/TaskFields.jsx` and `src/dates.js`: priority and due date controls, and date wording
 - `src/TaskRow.jsx`: one task in the list, with its edit and delete steps
 - `src-tauri/src/db.rs`: storage and its tests. To change the layout, add a step to `migrate`; never edit an old step.
 - `src-tauri/src/lib.rs`: the commands the screen can call
@@ -143,3 +147,5 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | React for the screens | Red's choice |
 | 2026-12-04 | Project moved to the Projects folder | Keeps it apart from Claude's own files |
 | 2026-12-04 | First-screen mockup approved | Red's choice |
+| 2026-12-04 | Installers only when Red asks | Avoid a new one after every change |
+| 2026-12-04 | Added due dates and priorities to saved tasks | Needed for My tasks and later summary cards |
