@@ -39,7 +39,7 @@ Instructions for AI agents working on this project.
 - Latest installer: 0.4.0 (2026-12-04), the first named Redflow: new look, repeating tasks, backups (with a second folder), reminders, quick add, search everything, checklists, archiving and daily planning. In `src-tauri/target/release/bundle/nsis/Redflow_0.4.0_x64-setup.exe`. 0.3.0 was the last named Task Dashboard.
 - The app is named Redflow. The identifier `com.taskdashboard.desktop`, the project folder and the program file keep the old name, so Red's data and Google sign-in stay where they are. The next installer installs as a new app named Redflow: Red must uninstall Task Dashboard and leave its "delete app data" box unticked, or both copies would share one database.
 - Tasks can repeat daily, weekly or monthly, counted from the due date. Finishing one leaves a finished copy and moves the task to its first date after today; reopening the latest copy moves it back. Monthly tasks keep the chosen day (the 31st becomes the 30th or 28th in shorter months, then returns).
-- Git is set up. The code also lives in a private GitHub repository, andrecomandulli/redflow (remote `origin`, branch `main`). Push only when Red asks. It holds code only: the database and backups stay on the computer.
+- Git is set up. The code is in a public GitHub repository, andrecomandulli/redflow (remote `origin`, branch `main`), made public on 2026-12-04 for automatic updates. Push only when Red asks. Anyone can read it, so never commit passwords, keys, tokens or personal data. It holds code only: the database and backups stay on the computer.
 
 ## Owner
 
