@@ -3,6 +3,8 @@ mod calendar;
 mod db;
 mod google;
 mod google_commands;
+mod hours;
+mod hours_store;
 mod notes;
 mod quick_add;
 mod reminders;
@@ -560,7 +562,25 @@ pub fn run() {
             google_commands::add_event,
             google_commands::update_event,
             google_commands::delete_event,
-            google_commands::respond_to_event
+            google_commands::respond_to_event,
+            hours_store::hours_report,
+            hours_store::hours_cycle,
+            hours_store::add_time_entry,
+            hours_store::update_time_entry,
+            hours_store::delete_time_entry,
+            hours_store::set_cycle_rates,
+            hours_store::set_cycle_paid_date,
+            hours_store::set_received,
+            hours_store::set_weekly_target,
+            hours_store::set_local_name,
+            hours_store::list_rate_changes,
+            hours_store::add_rate_change,
+            hours_store::update_rate_change,
+            hours_store::delete_rate_change,
+            hours_store::list_pay_issues,
+            hours_store::add_pay_issue,
+            hours_store::update_pay_issue,
+            hours_store::delete_pay_issue
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

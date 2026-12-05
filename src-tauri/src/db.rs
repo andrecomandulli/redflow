@@ -215,6 +215,10 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              COMMIT;",
         )?;
     }
+    if version < 12 {
+        // Hours and invoices: billing cycles, time entries, payments and two logs.
+        conn.execute_batch(&format!("BEGIN; {} PRAGMA user_version = 12; COMMIT;", crate::hours_store::TABLES))?;
+    }
     Ok(())
 }
 
