@@ -3,14 +3,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import AddTask from "./AddTask";
 import CalendarPage, { TodayEvents } from "./CalendarPage";
-import { toDay } from "./dates";
+import { isEveryDay, restsToday, toDay } from "./dates";
 import NotesPage, { NoteList } from "./NotesPage";
 import OverduePlan from "./OverduePlan";
 import ProjectsPage, { Progress } from "./ProjectsPage";
 import SearchResults, { searchAll } from "./SearchResults";
 import SettingsPage from "./SettingsPage";
 import SummaryCards from "./SummaryCards";
-import TaskRow, { isEveryDay } from "./TaskRow";
+import TaskRow from "./TaskRow";
 import { addDays } from "./calendar";
 import { weekStart } from "./week";
 import WeekChart, { weekTotals } from "./WeekChart";
@@ -43,10 +43,11 @@ function summaryText(total, open) {
   return open === 1 ? "1 task left for today." : `${open} tasks left for today.`;
 }
 
-/** Unfinished tasks without a future date, plus whatever was finished today. */
+/** Unfinished tasks without a future date, plus whatever was finished today.
+ * Weekday tasks rest at the weekend, and every-day tasks stop after their end date. */
 function isForToday(task, today) {
   if (task.done) return task.completed_on === today;
-  return !task.due_date || task.due_date <= today;
+  return (!task.due_date || task.due_date <= today) && !restsToday(task, today);
 }
 
 function groupTasks(tasks, today) {

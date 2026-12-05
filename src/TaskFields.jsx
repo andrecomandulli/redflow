@@ -2,9 +2,11 @@ import { toDay } from "./dates";
 
 export const PRIORITIES = { 1: "High", 2: "Medium", 3: "Low" };
 
-const REPEATS = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
+const REPEATS = { daily: "Daily", weekdays: "Weekdays", weekly: "Weekly", monthly: "Monthly" };
+// Without a date these are for every (week)day.
+const NO_DATE_NAMES = { daily: "Every day", weekdays: "Every weekday" };
 
-export const EMPTY_TASK = { title: "", priority: 2, dueDate: null, projectId: null, repeat: null };
+export const EMPTY_TASK = { title: "", priority: 2, dueDate: null, projectId: null, repeat: null, repeatUntil: null };
 
 /** The project, priority, due date and repeat controls, shared by adding and editing. */
 export default function TaskFields({ values, projects, canRepeat = true, onChange }) {
@@ -39,26 +41,41 @@ export default function TaskFields({ values, projects, canRepeat = true, onChang
         aria-label="Due date (optional)"
         max="9999-12-31"
         value={values.dueDate ?? ""}
-        // Weekly and monthly tasks need a date to count from. A daily task without one is for every day.
+        // Weekly and monthly tasks need a date to count from. A daily or weekday task without one
+        // is for every (week)day.
         onChange={(e) => set(e.target.value
           ? { dueDate: e.target.value }
-          : { dueDate: null, repeat: values.repeat === "daily" ? "daily" : null })}
+          : NO_DATE_NAMES[values.repeat] ? { dueDate: null } : { dueDate: null, repeat: null, repeatUntil: null })}
       />
       {canRepeat && (
         <select
           aria-label="Repeat"
           value={values.repeat ?? ""}
-          onChange={(e) => set(e.target.value === "daily"
-            ? { repeat: "daily" }
+          onChange={(e) => set(NO_DATE_NAMES[e.target.value]
+            ? { repeat: e.target.value }
             : e.target.value
               ? { repeat: e.target.value, dueDate: values.dueDate ?? toDay(new Date()) }
-              : { repeat: null })}
+              : { repeat: null, repeatUntil: null })}
         >
           <option value="">Doesn't repeat</option>
           {Object.entries(REPEATS).map(([value, name]) => (
-            <option key={value} value={value}>{value === "daily" && !values.dueDate ? "Every day" : name}</option>
+            <option key={value} value={value}>{!values.dueDate && NO_DATE_NAMES[value] ? NO_DATE_NAMES[value] : name}</option>
           ))}
         </select>
+      )}
+      {canRepeat && values.repeat && (
+        <label className="repeat-until">
+          until
+          <input
+            type="date"
+            aria-label="Repeat until (optional)"
+            title="Last day it repeats. Leave empty to repeat for good."
+            min={values.dueDate ?? undefined}
+            max="9999-12-31"
+            value={values.repeatUntil ?? ""}
+            onChange={(e) => set({ repeatUntil: e.target.value || null })}
+          />
+        </label>
       )}
     </>
   );

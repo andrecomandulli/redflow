@@ -80,10 +80,20 @@ fn check_details(conn: &Connection, mut task: TaskDetails) -> Result<TaskDetails
         if !db::REPEATS.contains(&repeat.as_str()) {
             return Err("That repeat isn't valid.".into());
         }
-        // A daily task may have no date: it is then for every day.
-        if task.due_date.is_none() && repeat != "daily" {
+        // A daily or weekday task may have no date: it is then for every (week)day.
+        if task.due_date.is_none() && !["daily", "weekdays"].contains(&repeat.as_str()) {
             return Err("A weekly or monthly task needs a due date.".into());
         }
+        if let Some(until) = &task.repeat_until {
+            if !db::is_valid_day(conn, until).map_err(|e| e.to_string())? {
+                return Err("That end date isn't valid.".into());
+            }
+            if task.due_date.as_ref().is_some_and(|due| until < due) {
+                return Err("The end date can't be before the due date.".into());
+            }
+        }
+    } else {
+        task.repeat_until = None;
     }
     Ok(task)
 }

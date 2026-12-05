@@ -1,11 +1,8 @@
 import { useState } from "react";
 import Checklist from "./Checklist";
-import { dueLabel } from "./dates";
+import { dueLabel, repeatLabel } from "./dates";
 import { ConfirmDelete, RowButtons, useRowMode } from "./rows";
 import TaskFields, { EMPTY_TASK, PRIORITIES } from "./TaskFields";
-
-/** A daily task without a date: ticked each day, never overdue. */
-export const isEveryDay = (task) => task.repeat === "daily" && !task.due_date;
 
 export default function TaskRow({
   task, today, projects, showProject, notes, steps = [], stepActions, onOpenNote, onToggle, onUpdate, onDelete,
@@ -22,6 +19,7 @@ export default function TaskRow({
       dueDate: task.due_date,
       projectId: task.project_id,
       repeat: task.repeat,
+      repeatUntil: task.repeat_until,
     });
     row.open("edit");
   }
@@ -78,7 +76,7 @@ export default function TaskRow({
             {(due || project || task.repeat) && (
               <span className="details">
                 {due && <span className={overdue ? "overdue" : ""}>{due}</span>}
-                {task.repeat && <span>{isEveryDay(task) ? "Every day" : `Repeats ${task.repeat}`}</span>}
+                {task.repeat && <span>{repeatLabel(task, today)}</span>}
                 {project && <span>{project}</span>}
               </span>
             )}

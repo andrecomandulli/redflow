@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { addDays, clock, dayHeading, eventsOn, withRepeats } from "./calendar";
-import { toDay } from "./dates";
+import { repeatLabel, toDay } from "./dates";
 import { AddEvent, EventRow } from "./events";
 import { eventKey, weekStart } from "./week";
 import WeekView from "./WeekView";
@@ -92,7 +92,7 @@ function DayList({ calendar, events, tasks, today, search, renderTasks }) {
           {d.tasks.some((t) => t.repeatOf) && (
             <ul>
               {d.tasks.filter((t) => t.repeatOf).map((t) => (
-                <li key={t.id}><div className="row repeat-row"><span aria-hidden="true">↻</span>{t.title}<span className="details">Repeats {t.repeat}</span></div></li>
+                <li key={t.id}><div className="row repeat-row"><span aria-hidden="true">↻</span>{t.title}<span className="details">{repeatLabel(t, today)}</span></div></li>
               ))}
             </ul>
           )}

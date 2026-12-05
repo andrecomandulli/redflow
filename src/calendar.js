@@ -54,6 +54,11 @@ export function timeLabel(event, day) {
 /** The date after `day` for a repeating task, like `next_due` in db.rs. */
 function nextRepeat(repeat, day, monthDay) {
   if (repeat === "daily") return addDays(day, 1);
+  if (repeat === "weekdays") {
+    const next = addDays(day, 1);
+    const weekday = new Date(`${next}T12:00`).getDay();
+    return weekday === 6 ? addDays(next, 2) : weekday === 0 ? addDays(next, 1) : next;
+  }
   if (repeat === "weekly") return addDays(day, 7);
   const [year, month] = day.split("-").map(Number);
   const last = new Date(year, month + 1, 0).getDate();
@@ -61,7 +66,7 @@ function nextRepeat(repeat, day, monthDay) {
 }
 
 /**
- * Open tasks with a due date, plus the later dates of repeating tasks up to `until`.
+ * Open tasks with a due date, plus the later dates of repeating tasks up to `until` and their own end date.
  * A later date is a copy of its task with `repeatOf` set to the task's real due date.
  */
 export function withRepeats(tasks, until) {
@@ -69,7 +74,8 @@ export function withRepeats(tasks, until) {
     const dates = [task];
     if (!task.repeat) return dates;
     const monthDay = task.repeat_day ?? Number(task.due_date.slice(8));
-    for (let day = nextRepeat(task.repeat, task.due_date, monthDay); day <= until && dates.length < 400;
+    const last = task.repeat_until && task.repeat_until < until ? task.repeat_until : until;
+    for (let day = nextRepeat(task.repeat, task.due_date, monthDay); day <= last && dates.length < 400;
       day = nextRepeat(task.repeat, day, monthDay)) {
       dates.push({ ...task, due_date: day, repeatOf: task.due_date });
     }

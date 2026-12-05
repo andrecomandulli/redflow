@@ -19,9 +19,12 @@ pub struct Task {
     pub repeat: Option<String>,
     /// The day of the month a monthly task returns to.
     pub repeat_day: Option<i64>,
+    /// The last day a repeating task comes back, or nothing to repeat for good.
+    pub repeat_until: Option<String>,
 }
 
-pub const REPEATS: [&str; 3] = ["daily", "weekly", "monthly"];
+/// "weekdays" is Monday to Friday.
+pub const REPEATS: [&str; 4] = ["daily", "weekdays", "weekly", "monthly"];
 
 /// The parts of a task that the user fills in.
 #[derive(Debug, Deserialize)]
@@ -31,8 +34,11 @@ pub struct TaskDetails {
     pub priority: i64,
     pub due_date: Option<String>,
     pub project_id: Option<i64>,
-    /// One of REPEATS, or nothing. A repeating task always has a due date.
+    /// One of REPEATS, or nothing. Weekly and monthly tasks always have a due date.
     pub repeat: Option<String>,
+    /// The last day it repeats. Only for a repeating task.
+    #[serde(default)]
+    pub repeat_until: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -200,6 +206,15 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              COMMIT;",
         )?;
     }
+    if version < 11 {
+        // The last day a repeating task comes back. Empty means it repeats for good.
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE tasks ADD COLUMN repeat_until TEXT;
+             PRAGMA user_version = 11;
+             COMMIT;",
+        )?;
+    }
     Ok(())
 }
 
@@ -208,7 +223,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
 pub fn list(conn: &Connection) -> Result<Vec<Task>> {
     let mut stmt = conn.prepare(
         "SELECT id, title, priority, due_date, completed_at IS NOT NULL,
-                date(completed_at, 'localtime'), project_id, repeat, repeat_day
+                date(completed_at, 'localtime'), project_id, repeat, repeat_day, repeat_until
          FROM tasks
          WHERE completed_at IS NULL
             OR date(completed_at, 'localtime') = date('now', 'localtime')
@@ -228,6 +243,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Task>> {
             project_id: row.get(6)?,
             repeat: row.get(7)?,
             repeat_day: row.get(8)?,
+            repeat_until: row.get(9)?,
         })
     })?;
     rows.collect()
@@ -295,9 +311,9 @@ pub fn is_valid_day(conn: &Connection, day: &str) -> Result<bool> {
 
 pub fn add(conn: &Connection, task: &TaskDetails) -> Result<()> {
     conn.execute(
-        "INSERT INTO tasks (title, priority, due_date, project_id, repeat, repeat_day)
-         VALUES (?1, ?2, ?3, ?4, ?5, CAST(strftime('%d', ?3) AS INTEGER))",
-        params![task.title, task.priority, task.due_date, task.project_id, task.repeat],
+        "INSERT INTO tasks (title, priority, due_date, project_id, repeat, repeat_day, repeat_until)
+         VALUES (?1, ?2, ?3, ?4, ?5, CAST(strftime('%d', ?3) AS INTEGER), ?6)",
+        params![task.title, task.priority, task.due_date, task.project_id, task.repeat, task.repeat_until],
     )?;
     Ok(())
 }
@@ -306,6 +322,13 @@ pub fn add(conn: &Connection, task: &TaskDetails) -> Result<()> {
 fn next_due(conn: &Connection, repeat: &str, due: &str, day: i64, today: &str) -> Result<String> {
     let sql = match repeat {
         "daily" => "SELECT date(max(?1, ?3), '+1 day'), ?2",
+        // The next day, moved on to Monday when it is a Saturday or Sunday.
+        "weekdays" => {
+            "WITH next (day) AS (SELECT date(max(?1, ?3), '+1 day'))
+             SELECT date(day, '+' || CASE strftime('%w', day) WHEN '6' THEN 2 WHEN '0' THEN 1 ELSE 0 END
+                              || ' days'), ?2
+             FROM next"
+        }
         "weekly" => {
             "SELECT date(?1, '+' || (7 * (1 + max(0, CAST(julianday(?3) - julianday(?1) AS INTEGER) / 7)))
                              || ' days'), ?2"
@@ -325,12 +348,14 @@ fn next_due(conn: &Connection, repeat: &str, due: &str, day: i64, today: &str) -
     conn.query_row(sql, params![due, day, today], |row| row.get(0))
 }
 
-/// Brings back daily tasks without a date that were finished before today: each one leaves a
-/// finished copy for that day (so the weekly counts keep it) and opens again, with its checklist unticked.
+/// Brings back every-day and every-weekday tasks without a date that were finished before today
+/// and haven't reached their end date: each one leaves a finished copy for that day (so the weekly
+/// counts keep it) and opens again, with its checklist unticked. A weekday task that opens on a
+/// weekend stays out of sight until Monday.
 pub fn reopen_daily(conn: &Connection, today: &str) -> Result<usize> {
     let tx = conn.unchecked_transaction()?;
-    let finished = "repeat = 'daily' AND due_date IS NULL AND completed_at IS NOT NULL
-                    AND date(completed_at, 'localtime') < ?1";
+    let finished = "repeat IN ('daily', 'weekdays') AND due_date IS NULL AND completed_at IS NOT NULL
+                    AND date(completed_at, 'localtime') < ?1 AND (repeat_until IS NULL OR repeat_until >= ?1)";
     tx.execute(
         &format!(
             "INSERT INTO tasks (title, priority, project_id, completed_at, repeat_of)
@@ -360,17 +385,24 @@ pub fn set_done(conn: &Connection, id: i64, done: bool, due: Option<&str>) -> Re
 fn set_done_on(conn: &Connection, id: i64, done: bool, due: Option<&str>, today: &str) -> Result<bool> {
     let tx = conn.unchecked_transaction()?;
     if done {
-        let repeating: Option<(String, String, i64)> = tx
+        let repeating: Option<(String, String, i64, Option<String>)> = tx
             .query_row(
-                "SELECT repeat, due_date, repeat_day FROM tasks
+                "SELECT repeat, due_date, repeat_day, repeat_until FROM tasks
                  WHERE id = ?1 AND completed_at IS NULL AND repeat IS NOT NULL AND due_date IS NOT NULL",
                 params![id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .optional()?;
-        if let Some((repeat, current, day)) = repeating {
-            if due == Some(current.as_str()) {
+        // Past its end date the task is simply finished.
+        let repeating = match repeating {
+            Some((repeat, current, day, until)) => {
                 let next = next_due(&tx, &repeat, &current, day, today)?;
+                if until.is_some_and(|until| next > until) { None } else { Some((current, next)) }
+            }
+            None => None,
+        };
+        if let Some((current, next)) = repeating {
+            if due == Some(current.as_str()) {
                 tx.execute(
                     "INSERT INTO tasks (title, priority, due_date, project_id, completed_at, repeat_of)
                      SELECT title, priority, due_date, project_id, CURRENT_TIMESTAMP, id
@@ -424,9 +456,10 @@ pub fn update(conn: &Connection, id: i64, task: &TaskDetails) -> Result<bool> {
     let changed = conn.execute(
         "UPDATE tasks SET title = ?2, priority = ?3, due_date = ?4, project_id = ?5, repeat = ?6,
              repeat_day = CASE WHEN due_date IS ?4 AND repeat IS ?6 THEN repeat_day
-                               ELSE CAST(strftime('%d', ?4) AS INTEGER) END
+                               ELSE CAST(strftime('%d', ?4) AS INTEGER) END,
+             repeat_until = ?7
          WHERE id = ?1",
-        params![id, task.title, task.priority, task.due_date, task.project_id, task.repeat],
+        params![id, task.title, task.priority, task.due_date, task.project_id, task.repeat, task.repeat_until],
     )?;
     Ok(changed == 1)
 }
@@ -494,6 +527,7 @@ mod tests {
             due_date: due.map(Into::into),
             project_id: project,
             repeat: None,
+            repeat_until: None,
         }
     }
 
@@ -534,6 +568,33 @@ mod tests {
         assert_eq!(completed_per_day(&conn, "2026-12-01", "2026-12-31").unwrap().len(), 1);
         assert!(!list_steps(&conn).unwrap()[0].done);
         assert_eq!(reopen_daily(&conn, "2026-12-04").unwrap(), 0);
+    }
+
+    #[test]
+    fn repeating_stops_after_the_end_date() {
+        let conn = test_db();
+        let until = |d: &str| TaskDetails { repeat_until: Some(d.into()), ..repeating("Water", "weekly", "2026-12-04") };
+        add(&conn, &until("2026-12-11")).unwrap();
+        let id = list(&conn).unwrap()[0].id;
+        assert!(set_done_on(&conn, id, true, Some("2026-12-04"), "2026-12-04").unwrap());
+        let task = list(&conn).unwrap().into_iter().find(|t| t.id == id).unwrap();
+        assert_eq!((task.due_date.as_deref(), task.done), (Some("2026-12-11"), false));
+        // The 18th is after the end date: the task is finished, with no copy.
+        assert!(set_done_on(&conn, id, true, Some("2026-12-11"), "2026-12-11").unwrap());
+        let tasks = list(&conn).unwrap();
+        assert_eq!(tasks.len(), 2);
+        assert!(tasks.iter().find(|t| t.id == id).unwrap().done);
+
+        // An every-weekday task without a date stops coming back after its end date.
+        add(&conn, &TaskDetails { repeat: Some("weekdays".into()), repeat_until: Some("2026-12-04".into()),
+            ..details("Standup", 2, None, None) }).unwrap();
+        let standup = list(&conn).unwrap().into_iter().find(|t| t.title == "Standup").unwrap().id;
+        set_done(&conn, standup, true, None).unwrap();
+        conn.execute("UPDATE tasks SET completed_at = '2026-12-03 10:00:00' WHERE id = ?1", [standup]).unwrap();
+        assert_eq!(reopen_daily(&conn, "2026-12-04").unwrap(), 1);
+        set_done(&conn, standup, true, None).unwrap();
+        conn.execute("UPDATE tasks SET completed_at = '2026-12-04 10:00:00' WHERE id = ?1", [standup]).unwrap();
+        assert_eq!(reopen_daily(&conn, "2026-12-07").unwrap(), 0);
     }
 
     #[test]
@@ -585,6 +646,10 @@ mod tests {
             ("daily", "2026-12-04", 4, "2026-12-04", "2026-12-05"),
             ("daily", "2026-12-01", 1, "2026-12-04", "2026-12-05"),
             ("daily", "2026-12-06", 6, "2026-12-04", "2026-12-07"),
+            ("weekdays", "2026-12-07", 7, "2026-12-07", "2026-12-08"),
+            ("weekdays", "2026-12-04", 4, "2026-12-04", "2026-12-07"),
+            ("weekdays", "2026-12-05", 5, "2026-12-05", "2026-12-07"),
+            ("weekdays", "2026-12-01", 1, "2026-12-05", "2026-12-07"),
             ("weekly", "2026-12-04", 4, "2026-12-04", "2026-12-11"),
             ("weekly", "2026-11-30", 30, "2026-12-04", "2026-12-07"),
             ("weekly", "2026-11-20", 20, "2026-12-04", "2026-12-11"),

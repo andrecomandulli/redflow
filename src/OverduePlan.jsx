@@ -8,6 +8,7 @@ const detailsFor = (task, dueDate) => ({
   dueDate,
   projectId: task.project_id,
   repeat: task.repeat,
+  repeatUntil: task.repeat_until,
 });
 
 function OverdueRow({ task, today, onMove }) {

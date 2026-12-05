@@ -73,7 +73,9 @@ fn name_some(names: &[String]) -> String {
 pub fn tasks_reminder(conn: &Connection, today: &str) -> Result<Option<Reminder>> {
     let mut stmt = conn.prepare(
         "SELECT title, coalesce(due_date < ?1, 0) FROM tasks
-         WHERE completed_at IS NULL AND (due_date <= ?1 OR (repeat = 'daily' AND due_date IS NULL))
+         WHERE completed_at IS NULL AND (due_date <= ?1 OR (
+                   due_date IS NULL AND (repeat_until IS NULL OR repeat_until >= ?1)
+                   AND (repeat = 'daily' OR (repeat = 'weekdays' AND strftime('%w', ?1) NOT IN ('0', '6')))))
          ORDER BY due_date, priority, id",
     )?;
     let rows: Vec<(String, bool)> = stmt.query_map([today], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<_>>()?;
@@ -187,14 +189,18 @@ mod tests {
         conn.execute_batch(
             "INSERT INTO tasks (title, due_date) VALUES ('Late', '2026-12-01'), ('Call', '2026-12-04'),
                     ('Later', '2026-12-05'), ('No date', NULL);
-             INSERT INTO tasks (title, repeat) VALUES ('Stretch', 'daily');
+             INSERT INTO tasks (title, repeat) VALUES ('Stretch', 'daily'), ('Standup', 'weekdays');
+             INSERT INTO tasks (title, repeat, repeat_until) VALUES ('Ended', 'daily', '2026-12-03');
              INSERT INTO tasks (title, due_date, completed_at) VALUES ('Done', '2026-12-04', CURRENT_TIMESTAMP);",
         )
         .unwrap();
         assert_eq!(due_tasks_reminder(&conn, "2026-12-04 08:59").unwrap(), None);
         let reminder = due_tasks_reminder(&conn, "2026-12-04 09:00").unwrap().unwrap();
-        assert_eq!(reminder.title, "3 tasks for today, 1 overdue");
-        assert_eq!(reminder.body, "Stretch, Late and Call");
+        assert_eq!(reminder.title, "4 tasks for today, 1 overdue");
+        assert_eq!(reminder.body, "Stretch, Standup, Late and 1 more");
+        // Saturday: the weekday task rests.
+        let saturday = tasks_reminder(&conn, "2026-12-05").unwrap().unwrap();
+        assert_eq!(saturday.body, "Stretch, Late, Call and 1 more");
         assert_eq!(due_tasks_reminder(&conn, "2026-12-04 15:00").unwrap(), None);
         assert!(due_tasks_reminder(&conn, "2026-12-05 09:01").unwrap().is_some());
     }

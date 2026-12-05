@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { addDays, timeLabel } from "./calendar";
+import { repeatLabel } from "./dates";
 import { blockTime, dateOf, dayBlocks, firstHour, hourLabel, minutesOf, textOn, topStrip, weekTitle, zoneName } from "./week";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -89,7 +90,7 @@ export default function WeekView({ start, events, tasks, calendars, now, today, 
                   return item.task ? (
                     <button key={item.key} className={item.task.repeatOf ? "week-task repeat" : "week-task"} style={place}
                       title={item.task.title}
-                      aria-label={`Task: ${item.task.title}${item.task.repeatOf ? `, repeats ${item.task.repeat}` : ""}`}
+                      aria-label={`Task: ${item.task.title}${item.task.repeatOf ? `, ${repeatLabel(item.task, today).toLowerCase()}` : ""}`}
                       onClick={() => onOpenTask(item.task)}>
                       <span aria-hidden="true">{item.task.repeatOf ? "↻ " : "○ "}</span>{item.task.title}
                     </button>

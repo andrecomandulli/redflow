@@ -146,6 +146,7 @@ header { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 
 .heading { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .project-select { max-width: 160px; }
+.repeat-until { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.9em; white-space: nowrap; }
 
 .project-link {
   flex: 1;
