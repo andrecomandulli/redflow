@@ -1,7 +1,8 @@
 //! The shift timer: Start, then Stop, then a review before the time goes into the daily log.
 //! It is saved in the settings table, so it keeps running when Redflow is closed or restarted.
 
-use crate::{settings, task_types, with_db};
+use crate::account::{self, Account};
+use crate::{cloud, settings, task_types, with_db};
 use rusqlite::{Connection, Result};
 use serde::Serialize;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -141,69 +142,129 @@ pub fn rename_type(conn: &Connection, old: &str, new: &str) -> Result<()> {
 /// The tray's Start / Stop shift item.
 pub struct TrayItem(pub MenuItem<Wry>);
 
+/// What the shift timer reads, when kept online.
+const TIMER_TABLES: [&str; 2] = ["settings", "task_types"];
+
+/// Changes the saved shift on a copy of the online settings, then saves it online.
+fn online_change<T>(online: &Account, step: impl FnOnce(&Connection) -> Result<T>) -> std::result::Result<T, String> {
+    let copy = cloud::snapshot(online, &TIMER_TABLES)?;
+    let done = step(&copy).map_err(|e| e.to_string())?;
+    cloud::save_settings(online, &copy, &[KEY, LAST_TYPE_KEY])?;
+    Ok(done)
+}
+
+fn is_running(conn: &Connection) -> Result<bool> {
+    Ok(saved(conn)?.is_some_and(|s| s.stopped_ms.is_none()))
+}
+
 /// Refreshes the tray label and tells every window.
 pub fn changed(app: &AppHandle, review: bool) {
-    let running = with_db(app, |conn| Ok(saved(conn)?.is_some_and(|s| s.stopped_ms.is_none()))).unwrap_or(false);
+    if account::ENABLED {
+        // Reading online waits for the network, so the label follows a moment later.
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let online = app.state::<Account>();
+            let running = cloud::snapshot(&online, &["settings"]).and_then(|c| is_running(&c).map_err(|e| e.to_string()));
+            show_changed(&app, running.unwrap_or(false), review);
+        });
+        return;
+    }
+    show_changed(app, with_db(app, is_running).unwrap_or(false), review);
+}
+
+fn show_changed(app: &AppHandle, running: bool, review: bool) {
     if let Some(item) = app.try_state::<TrayItem>() {
         let _ = item.0.set_text(if running { "Stop shift" } else { "Start shift" });
     }
     let _ = app.emit("timer-changed", review);
 }
 
+fn toggle(conn: &Connection) -> Result<bool> {
+    if stop_at(conn, now_ms())? {
+        return Ok(true);
+    }
+    let task_type = status_at(conn, now_ms())?.last_task_type;
+    start_at(conn, &task_type, now_ms())?;
+    Ok(false)
+}
+
 /// The tray item: starts a shift with the last task type, or stops it and opens the review.
 pub fn toggle_from_tray(app: &AppHandle) {
-    let stopped = with_db(app, |conn| {
-        if stop_at(conn, now_ms())? {
-            return Ok(true);
+    let app = app.clone();
+    let work = move || {
+        let stopped = match account::ENABLED {
+            true => online_change(&app.state::<Account>(), toggle).unwrap_or(false),
+            false => with_db(&app, toggle).unwrap_or(false),
+        };
+        if stopped {
+            crate::tray::show_window(&app);
         }
-        let task_type = status_at(conn, now_ms())?.last_task_type;
-        start_at(conn, &task_type, now_ms())?;
-        Ok(false)
-    })
-    .unwrap_or(false);
-    if stopped {
-        crate::tray::show_window(app);
+        changed(&app, stopped);
+    };
+    if account::ENABLED {
+        tauri::async_runtime::spawn_blocking(work);
+    } else {
+        work();
     }
-    changed(app, stopped);
 }
 
 // --- Commands -----------------------------------------------------------------------
 
+/// Runs a change to the shift here or online, then refreshes the tray and the windows.
+async fn change<T: Send + 'static>(
+    app: &AppHandle,
+    review: bool,
+    step: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
+) -> std::result::Result<T, String> {
+    let done = if account::ENABLED {
+        cloud::run(app, move |online| online_change(online, step)).await?
+    } else {
+        with_db(app, step)?
+    };
+    changed(app, review);
+    Ok(done)
+}
+
 #[tauri::command]
-pub fn timer_status(app: AppHandle) -> std::result::Result<Status, String> {
+pub async fn timer_status(app: AppHandle) -> std::result::Result<Status, String> {
+    if account::ENABLED {
+        return cloud::run(&app, |online| {
+            status_at(&cloud::snapshot(online, &TIMER_TABLES)?, now_ms()).map_err(|e| e.to_string())
+        })
+        .await;
+    }
     with_db(&app, |conn| status_at(conn, now_ms()))
 }
 
 #[tauri::command]
-pub fn start_timer(app: AppHandle, task_type: String) -> std::result::Result<(), String> {
-    let task_type = with_db(&app, |conn| task_types::check(conn, &task_type))??;
-    if !with_db(&app, |conn| start_at(conn, &task_type, now_ms()))? {
-        return Err("A shift is already going.".into());
+pub async fn start_timer(app: AppHandle, task_type: String) -> std::result::Result<(), String> {
+    let started = change(&app, false, move |conn| {
+        // An unknown type starts nothing; the message is shown below.
+        let Some(task_type) = task_types::stored_name(conn, &task_type)? else { return Ok(None) };
+        start_at(conn, &task_type, now_ms()).map(Some)
+    })
+    .await?;
+    match started {
+        None => Err("That task type isn't valid.".into()),
+        Some(false) => Err("A shift is already going.".into()),
+        Some(true) => Ok(()),
     }
-    changed(&app, false);
-    Ok(())
 }
 
 #[tauri::command]
-pub fn stop_timer(app: AppHandle) -> std::result::Result<(), String> {
-    with_db(&app, |conn| stop_at(conn, now_ms()))?;
-    changed(&app, true);
-    Ok(())
+pub async fn stop_timer(app: AppHandle) -> std::result::Result<(), String> {
+    change(&app, true, |conn| stop_at(conn, now_ms())).await.map(|_| ())
 }
 
 #[tauri::command]
-pub fn resume_timer(app: AppHandle) -> std::result::Result<(), String> {
-    with_db(&app, resume)?;
-    changed(&app, false);
-    Ok(())
+pub async fn resume_timer(app: AppHandle) -> std::result::Result<(), String> {
+    change(&app, false, resume).await.map(|_| ())
 }
 
 /// Throws the shift away, or ends it once its entry is saved.
 #[tauri::command]
-pub fn clear_timer(app: AppHandle) -> std::result::Result<(), String> {
-    with_db(&app, clear)?;
-    changed(&app, false);
-    Ok(())
+pub async fn clear_timer(app: AppHandle) -> std::result::Result<(), String> {
+    change(&app, false, clear).await
 }
 
 #[cfg(test)]

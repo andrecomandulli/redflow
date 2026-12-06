@@ -2,7 +2,8 @@
 //! Entries and payments keep the type's name as text, so a rename updates them too. A type
 //! that still has hours or pay under it is hidden instead of deleted, so nothing is lost.
 
-use crate::{hours, shift_timer, with_db};
+use crate::{account, cloud, hours, shift_timer, with_db};
+use serde_json::json;
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -181,23 +182,49 @@ fn finish(app: &AppHandle, outcome: std::result::Result<Outcome, String>) -> std
     Ok(done)
 }
 
+/// Runs one task type step online (see supabase/migrations) and tells every window.
+async fn online<T: serde::de::DeserializeOwned + Send + 'static>(
+    app: &AppHandle,
+    step: &'static str,
+    args: serde_json::Value,
+) -> std::result::Result<T, String> {
+    let done = cloud::run(app, move |online| cloud::call(online, step, args)).await?;
+    changed(app);
+    Ok(done)
+}
+
 #[tauri::command]
-pub fn list_task_types(app: AppHandle) -> std::result::Result<Vec<TaskType>, String> {
+pub async fn list_task_types(app: AppHandle) -> std::result::Result<Vec<TaskType>, String> {
+    if account::ENABLED {
+        return cloud::run(&app, |online| {
+            list(&cloud::snapshot(online, &["task_types", "time_entries", "invoice_lines"])?).map_err(|e| e.to_string())
+        })
+        .await;
+    }
     with_db(&app, list)
 }
 
 #[tauri::command]
-pub fn add_task_type(app: AppHandle, name: String) -> std::result::Result<String, String> {
+pub async fn add_task_type(app: AppHandle, name: String) -> std::result::Result<String, String> {
+    if account::ENABLED {
+        return online(&app, "task_type_add", json!({ "p_name": check_name(&name)? })).await;
+    }
     finish(&app, with_db(&app, |conn| add(conn, &name)))
 }
 
 #[tauri::command]
-pub fn rename_task_type(app: AppHandle, id: i64, name: String) -> std::result::Result<String, String> {
+pub async fn rename_task_type(app: AppHandle, id: i64, name: String) -> std::result::Result<String, String> {
+    if account::ENABLED {
+        return online(&app, "task_type_rename", json!({ "p_id": id, "p_name": check_name(&name)? })).await;
+    }
     finish(&app, with_db(&app, |conn| rename(conn, id, &name)))
 }
 
 #[tauri::command]
-pub fn move_task_type(app: AppHandle, id: i64, up: bool) -> std::result::Result<(), String> {
+pub async fn move_task_type(app: AppHandle, id: i64, up: bool) -> std::result::Result<(), String> {
+    if account::ENABLED {
+        return online(&app, "task_type_move", json!({ "p_id": id, "p_up": up })).await;
+    }
     with_db(&app, |conn| move_by(conn, id, up))?;
     changed(&app);
     Ok(())
@@ -205,12 +232,18 @@ pub fn move_task_type(app: AppHandle, id: i64, up: bool) -> std::result::Result<
 
 /// Returns "deleted" or "hidden".
 #[tauri::command]
-pub fn remove_task_type(app: AppHandle, id: i64) -> std::result::Result<String, String> {
+pub async fn remove_task_type(app: AppHandle, id: i64) -> std::result::Result<String, String> {
+    if account::ENABLED {
+        return online(&app, "task_type_remove", json!({ "p_id": id })).await;
+    }
     finish(&app, with_db(&app, |conn| remove(conn, id)))
 }
 
 #[tauri::command]
-pub fn show_task_type(app: AppHandle, id: i64) -> std::result::Result<(), String> {
+pub async fn show_task_type(app: AppHandle, id: i64) -> std::result::Result<(), String> {
+    if account::ENABLED {
+        return online(&app, "task_type_show", json!({ "p_id": id })).await;
+    }
     with_db(&app, |conn| show(conn, id))?;
     changed(&app);
     Ok(())

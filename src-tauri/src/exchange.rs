@@ -99,8 +99,14 @@ pub async fn exchange_rate(app: AppHandle, from: String, to: String, fresh: Opti
 
 /// Remembers the two currencies picked on the Hours page.
 #[tauri::command]
-pub fn set_exchange_pair(app: AppHandle, from: String, to: String) -> Result<(), String> {
+pub async fn set_exchange_pair(app: AppHandle, from: String, to: String) -> Result<(), String> {
     let (from, to) = (check_code(&from)?, check_code(&to)?);
+    if crate::account::ENABLED {
+        return crate::cloud::run(&app, move |online| {
+            crate::cloud::set_settings(online, &[(FROM_KEY, Some(&from)), (TO_KEY, Some(&to))])
+        })
+        .await;
+    }
     with_db(&app, |conn| {
         settings::set(conn, FROM_KEY, Some(&from))?;
         settings::set(conn, TO_KEY, Some(&to))

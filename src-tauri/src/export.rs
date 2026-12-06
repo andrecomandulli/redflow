@@ -210,7 +210,12 @@ pub async fn export_everything(app: AppHandle, to_google_drive: bool) -> std::re
             };
             picked.into_path().map_err(|e| e.to_string())?
         };
-        let folder = with_db(&app, |conn| Ok(write_all(conn, &into)))??;
+        let folder = if crate::account::ENABLED {
+            let copy = crate::cloud::snapshot(&tauri::Manager::state::<crate::account::Account>(&app), &crate::cloud::ALL)?;
+            write_all(&copy, &into)?
+        } else {
+            with_db(&app, |conn| Ok(write_all(conn, &into)))??
+        };
         Ok(Some(Exported { folder: folder.to_string_lossy().into_owned() }))
     })
     .await

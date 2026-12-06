@@ -95,14 +95,25 @@ pub fn tasks_reminder(conn: &Connection, today: &str) -> Result<Option<Reminder>
 /// The daily task reminder, once its time has come and if it wasn't sent today.
 /// `now` is the local time as YYYY-MM-DD HH:MM.
 pub fn due_tasks_reminder(conn: &Connection, now: &str) -> Result<Option<Reminder>> {
+    let Some(today) = tasks_reminder_day(conn, now)? else { return Ok(None) };
+    mark_tasks_sent(conn, &today)?;
+    tasks_reminder(conn, &today)
+}
+
+/// The day to send the daily task reminder for, once its time has come and if it wasn't
+/// sent that day yet. The choices and what was sent belong to this computer.
+pub fn tasks_reminder_day(conn: &Connection, now: &str) -> Result<Option<String>> {
     let Some(time) = choices(conn)?.task_time else { return Ok(None) };
     let (today, clock) = now.split_at(10);
     if clock.trim() < time.as_str() || settings::get(conn, TASKS_SENT_KEY)?.as_deref() == Some(today) {
         return Ok(None);
     }
-    // Marked as sent even when nothing is due, so finishing everything early means no reminder later.
-    settings::set(conn, TASKS_SENT_KEY, Some(today))?;
-    tasks_reminder(conn, today)
+    Ok(Some(today.to_string()))
+}
+
+/// Marked as sent even when nothing is due, so finishing everything early means no reminder later.
+pub fn mark_tasks_sent(conn: &Connection, today: &str) -> Result<()> {
+    settings::set(conn, TASKS_SENT_KEY, Some(today))
 }
 
 /// Events that start within the chosen minutes and haven't had a reminder yet.

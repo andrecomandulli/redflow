@@ -3,7 +3,7 @@
 use rusqlite::{Connection, OptionalExtension, Result, Row, params};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Note {
     pub id: i64,
     pub title: String,
@@ -12,7 +12,10 @@ pub struct Note {
     /// The formatted text as editor JSON. Missing in notes from before formatting.
     pub content: Option<String>,
     pub color: String,
+    /// These two belong to this computer, so notes kept online don't carry them.
+    #[serde(default)]
     pub is_sticky: bool,
+    #[serde(default)]
     pub on_top: bool,
     pub project_id: Option<i64>,
     pub task_id: Option<i64>,
@@ -46,6 +49,43 @@ pub struct Place {
 pub struct Sticky {
     pub on_top: bool,
     pub place: Option<Place>,
+}
+
+/// Sticky windows belong to one computer. For notes kept online (account::ENABLED) they are
+/// remembered here, by note id, in this computer's own file; otherwise in the notes table.
+pub const WINDOWS_TABLE: &str = "CREATE TABLE IF NOT EXISTS note_windows (
+        id            INTEGER PRIMARY KEY,
+        is_sticky     INTEGER NOT NULL DEFAULT 0,
+        on_top        INTEGER NOT NULL DEFAULT 1,
+        sticky_x      INTEGER,
+        sticky_y      INTEGER,
+        sticky_width  INTEGER,
+        sticky_height INTEGER
+    )";
+
+fn windows(conn: &Connection, id: Option<i64>) -> Result<&'static str> {
+    if !crate::account::ENABLED {
+        return Ok("notes");
+    }
+    if let Some(id) = id {
+        conn.execute("INSERT OR IGNORE INTO note_windows (id) VALUES (?1)", [id])?;
+    }
+    Ok("note_windows")
+}
+
+/// Fills in the sticky settings of notes read online, from this computer.
+pub fn add_windows(conn: &Connection, notes: &mut [Note]) -> Result<()> {
+    let mut stmt = conn.prepare_cached("SELECT is_sticky, on_top FROM note_windows WHERE id = ?1")?;
+    for note in notes {
+        let saved: Option<(bool, bool)> = stmt.query_row([note.id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        (note.is_sticky, note.on_top) = saved.unwrap_or((false, true));
+    }
+    Ok(())
+}
+
+/// Forgets a deleted online note's window.
+pub fn forget_window(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("DELETE FROM note_windows WHERE id = ?1", [id]).map(|_| ())
 }
 
 pub const COLORS: [&str; 7] = ["yellow", "orange", "pink", "purple", "blue", "green", "gray"];
@@ -122,28 +162,32 @@ pub fn set_color(conn: &Connection, id: i64, color: &str) -> Result<bool> {
 }
 
 pub fn set_sticky(conn: &Connection, id: i64, is_sticky: bool) -> Result<bool> {
+    let table = windows(conn, Some(id))?;
     let changed =
-        conn.execute("UPDATE notes SET is_sticky = ?2 WHERE id = ?1", params![id, is_sticky])?;
+        conn.execute(&format!("UPDATE {table} SET is_sticky = ?2 WHERE id = ?1"), params![id, is_sticky])?;
     Ok(changed == 1)
 }
 
 pub fn set_on_top(conn: &Connection, id: i64, on_top: bool) -> Result<bool> {
-    let changed = conn.execute("UPDATE notes SET on_top = ?2 WHERE id = ?1", params![id, on_top])?;
+    let table = windows(conn, Some(id))?;
+    let changed = conn.execute(&format!("UPDATE {table} SET on_top = ?2 WHERE id = ?1"), params![id, on_top])?;
     Ok(changed == 1)
 }
 
 pub fn set_place(conn: &Connection, id: i64, place: &Place) -> Result<bool> {
+    let table = windows(conn, Some(id))?;
     let changed = conn.execute(
-        "UPDATE notes SET sticky_x = ?2, sticky_y = ?3, sticky_width = ?4, sticky_height = ?5
-         WHERE id = ?1",
+        &format!("UPDATE {table} SET sticky_x = ?2, sticky_y = ?3, sticky_width = ?4, sticky_height = ?5
+         WHERE id = ?1"),
         params![id, place.x, place.y, place.width, place.height],
     )?;
     Ok(changed == 1)
 }
 
 pub fn sticky(conn: &Connection, id: i64) -> Result<Option<Sticky>> {
+    let table = windows(conn, Some(id))?;
     conn.query_row(
-        "SELECT on_top, sticky_x, sticky_y, sticky_width, sticky_height FROM notes WHERE id = ?1",
+        &format!("SELECT on_top, sticky_x, sticky_y, sticky_width, sticky_height FROM {table} WHERE id = ?1"),
         params![id],
         |row| {
             let place = match row.get(1)? {
@@ -163,7 +207,8 @@ pub fn sticky(conn: &Connection, id: i64) -> Result<Option<Sticky>> {
 
 /// The ids of notes that are out as stickies.
 pub fn open_stickies(conn: &Connection) -> Result<Vec<i64>> {
-    let mut stmt = conn.prepare("SELECT id FROM notes WHERE is_sticky ORDER BY id")?;
+    let table = windows(conn, None)?;
+    let mut stmt = conn.prepare(&format!("SELECT id FROM {table} WHERE is_sticky ORDER BY id"))?;
     let rows = stmt.query_map([], |row| row.get(0))?;
     rows.collect()
 }

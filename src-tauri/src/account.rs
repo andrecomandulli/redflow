@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url};
 
 /// Whether this build signs in at all. Turned on for everyone once step 2 is finished.
-pub const ENABLED: bool = cfg!(debug_assertions);
+/// Off in unit tests, which check the local file.
+pub const ENABLED: bool = cfg!(all(debug_assertions, not(test)));
 
 /// The project's address and its public key. The key is meant to be public: the database's
 /// own rules keep each person's data private. The secret key never goes in the code.
@@ -188,12 +189,20 @@ impl Account {
 
     /// Calls the online database as the signed-in person.
     pub fn rest(&self, method: &str, path: &str, body: Option<&Value>) -> Result<(u16, Value), String> {
-        let request = ureq::http::Request::builder()
+        self.rest_with(method, path, body, "")
+    }
+
+    /// Like rest, with a PostgREST "Prefer" header, such as "return=representation".
+    pub fn rest_with(&self, method: &str, path: &str, body: Option<&Value>, prefer: &str) -> Result<(u16, Value), String> {
+        let mut request = ureq::http::Request::builder()
             .method(method)
             .uri(url(&format!("/rest/v1/{path}")))
             .header("apikey", PROJECT.1)
             .header("Authorization", format!("Bearer {}", self.access()?))
             .header("Content-Type", "application/json");
+        if !prefer.is_empty() {
+            request = request.header("Prefer", prefer);
+        }
         let request = request
             .body(body.map(|b| b.to_string()).unwrap_or_default())
             .map_err(|e| e.to_string())?;

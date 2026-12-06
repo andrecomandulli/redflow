@@ -397,12 +397,21 @@ pub fn your_name(conn: &Connection) -> Result<String> {
 
 /// Saves the name to greet you by, trimmed; an empty one is removed.
 pub fn set_your_name(conn: &Connection, name: &str) -> Result<std::result::Result<String, String>> {
+    let name = match check_your_name(name) {
+        Ok(name) => name,
+        Err(e) => return Ok(Err(e)),
+    };
+    settings::set(conn, NAME_KEY, (!name.is_empty()).then_some(name.as_str()))?;
+    Ok(Ok(name))
+}
+
+/// The name trimmed, or the message to show when it is too long.
+pub fn check_your_name(name: &str) -> std::result::Result<String, String> {
     let name = name.trim();
     if name.chars().count() > NAME_MAX {
-        return Ok(Err(format!("Keep your name to {NAME_MAX} characters or fewer.")));
+        return Err(format!("Keep your name to {NAME_MAX} characters or fewer."));
     }
-    settings::set(conn, NAME_KEY, (!name.is_empty()).then_some(name))?;
-    Ok(Ok(name.to_string()))
+    Ok(name.to_string())
 }
 
 pub fn off_season(conn: &Connection) -> Result<bool> {

@@ -127,14 +127,14 @@ fn require_found(result: rusqlite::Result<bool>) -> Result<(), String> {
 }
 
 /// Runs one step on the local file, for builds that don't use Redflow online yet.
-fn local<T>(app: &AppHandle, step: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn local<T>(app: &AppHandle, step: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
     let db = app.state::<Db>();
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     step(&conn)
 }
 
 /// Today's date on this computer, as YYYY-MM-DD.
-fn today(app: &AppHandle) -> Result<String, String> {
+pub(crate) fn today(app: &AppHandle) -> Result<String, String> {
     with_db(app, |conn| conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0)))
 }
 
@@ -300,49 +300,83 @@ async fn delete_project(app: AppHandle, id: i64) -> Result<(), String> {
     local(&app, |conn| require_found(db::delete_project(conn, id)))
 }
 
-#[tauri::command]
-fn list_notes(db: State<Db>) -> Result<Vec<Note>, String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    notes::list(&conn).map_err(|e| e.to_string())
+fn online_notes(online: &account::Account, id: Option<i64>) -> Result<Vec<Note>, String> {
+    cloud::call(online, "notes_list", json!({ "p_tz": online.time_zone(), "p_id": id }))
+}
+
+fn note_args(details: &NoteDetails) -> serde_json::Value {
+    json!({
+        "p_title": details.title, "p_body": details.body, "p_content": details.content,
+        "p_project_id": details.project_id, "p_task_id": details.task_id,
+    })
 }
 
 #[tauri::command]
-fn get_note(db: State<Db>, id: i64) -> Result<Note, String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    notes::get(&conn, id).map_err(|e| e.to_string())?.ok_or("It no longer exists.".into())
+async fn list_notes(app: AppHandle) -> Result<Vec<Note>, String> {
+    if account::ENABLED {
+        let mut notes = cloud::run(&app, |online| online_notes(online, None)).await?;
+        local(&app, |conn| notes::add_windows(conn, &mut notes).map_err(|e| e.to_string()))?;
+        return Ok(notes);
+    }
+    local(&app, |conn| notes::list(conn).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
-fn add_note(db: State<Db>, details: NoteDetails) -> Result<i64, String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    notes::add(&conn, &details).map_err(|e| e.to_string())
+async fn get_note(app: AppHandle, id: i64) -> Result<Note, String> {
+    if account::ENABLED {
+        let mut notes = cloud::run(&app, move |online| online_notes(online, Some(id))).await?;
+        local(&app, |conn| notes::add_windows(conn, &mut notes).map_err(|e| e.to_string()))?;
+        return notes.pop().ok_or("It no longer exists.".into());
+    }
+    local(&app, |conn| notes::get(conn, id).map_err(|e| e.to_string())?.ok_or("It no longer exists.".into()))
 }
 
 #[tauri::command]
-fn update_note(db: State<Db>, id: i64, details: NoteDetails) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(notes::update(&conn, id, &details))
+async fn add_note(app: AppHandle, details: NoteDetails) -> Result<i64, String> {
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::call(online, "note_add", note_args(&details))).await;
+    }
+    local(&app, |conn| notes::add(conn, &details).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
-fn delete_note(db: State<Db>, id: i64) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(notes::delete(&conn, id))
+async fn update_note(app: AppHandle, id: i64, details: NoteDetails) -> Result<(), String> {
+    if account::ENABLED {
+        let mut args = note_args(&details);
+        args["p_id"] = json!(id);
+        return cloud::run(&app, move |online| cloud::call(online, "note_update", args)).await;
+    }
+    local(&app, |conn| require_found(notes::update(conn, id, &details)))
 }
 
 #[tauri::command]
-fn update_note_text(db: State<Db>, id: i64, details: NoteDetails) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(notes::update_text(&conn, id, &details))
+async fn delete_note(app: AppHandle, id: i64) -> Result<(), String> {
+    if account::ENABLED {
+        cloud::run(&app, move |online| cloud::call::<()>(online, "note_delete", json!({ "p_id": id }))).await?;
+        return local(&app, |conn| notes::forget_window(conn, id).map_err(|e| e.to_string()));
+    }
+    local(&app, |conn| require_found(notes::delete(conn, id)))
 }
 
 #[tauri::command]
-fn set_note_color(db: State<Db>, id: i64, color: String) -> Result<(), String> {
+async fn update_note_text(app: AppHandle, id: i64, details: NoteDetails) -> Result<(), String> {
+    if account::ENABLED {
+        let args = json!({ "p_id": id, "p_title": details.title, "p_body": details.body, "p_content": details.content });
+        return cloud::run(&app, move |online| cloud::call(online, "note_update_text", args)).await;
+    }
+    local(&app, |conn| require_found(notes::update_text(conn, id, &details)))
+}
+
+#[tauri::command]
+async fn set_note_color(app: AppHandle, id: i64, color: String) -> Result<(), String> {
     if !notes::COLORS.contains(&color.as_str()) {
         return Err("That color isn't available.".into());
     }
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(notes::set_color(&conn, id, &color))
+    if account::ENABLED {
+        let args = json!({ "p_id": id, "p_color": color });
+        return cloud::run(&app, move |online| cloud::call(online, "note_set_color", args)).await;
+    }
+    local(&app, |conn| require_found(notes::set_color(conn, id, &color)))
 }
 
 #[tauri::command]
@@ -472,8 +506,23 @@ fn send_reminders(app: AppHandle) {
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
-            let mut due: Vec<_> = reminders::due_tasks_reminder(conn, &local)?.into_iter().collect();
+            // Tasks kept online are read after the local file is let go.
+            let mut due: Vec<_> = match account::ENABLED {
+                true => Vec::new(),
+                false => reminders::due_tasks_reminder(conn, &local)?.into_iter().collect(),
+            };
             due.extend(reminders::due_event_reminders(conn, &utc)?);
+            let day = match account::ENABLED {
+                true => reminders::tasks_reminder_day(conn, &local)?,
+                false => None,
+            };
+            Ok((due, day))
+        })
+        .and_then(|(mut due, day)| {
+            if let Some(day) = day {
+                due.extend(online_tasks_reminder(&app.state::<account::Account>(), &day)?);
+                with_db(&app, |conn| reminders::mark_tasks_sent(conn, &day))?;
+            }
             Ok(due)
         });
         match due {
@@ -488,6 +537,12 @@ fn send_reminders(app: AppHandle) {
         }
         std::thread::sleep(REMINDER_CHECK);
     });
+}
+
+/// The daily task reminder from the tasks kept online.
+fn online_tasks_reminder(online: &account::Account, day: &str) -> Result<Option<reminders::Reminder>, String> {
+    let copy = cloud::snapshot(online, &["tasks", "settings"])?;
+    reminders::tasks_reminder(&copy, day).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -510,12 +565,17 @@ fn save_reminder_choices(db: State<Db>, choices: reminders::Choices) -> Result<(
 
 /// Shows today's task reminder now, so the user can see what reminders look like.
 #[tauri::command]
-fn test_reminder(app: AppHandle) -> Result<(), String> {
-    let reminder = with_db(&app, |conn| {
-        let today: String = conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0))?;
-        reminders::tasks_reminder(conn, &today)
-    })?
-    .unwrap_or(reminders::Reminder { title: "Redflow reminders are on".into(), body: "Nothing is due today.".into() });
+async fn test_reminder(app: AppHandle) -> Result<(), String> {
+    let found = if account::ENABLED {
+        let day = today(&app)?;
+        cloud::run(&app, move |online| online_tasks_reminder(online, &day)).await?
+    } else {
+        with_db(&app, |conn| {
+            let today: String = conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0))?;
+            reminders::tasks_reminder(conn, &today)
+        })?
+    };
+    let reminder = found.unwrap_or(reminders::Reminder { title: "Redflow reminders are on".into(), body: "Nothing is due today.".into() });
     notify(&app, &reminder)
 }
 
@@ -555,13 +615,24 @@ async fn off_season(app: AppHandle) -> Result<bool, String> {
 
 /// The name the Dashboard greets you by, or "" when none is set.
 #[tauri::command]
-fn your_name(app: AppHandle) -> Result<String, String> {
+async fn your_name(app: AppHandle) -> Result<String, String> {
+    if account::ENABLED {
+        return cloud::run(&app, |online| {
+            let rows: Vec<serde_json::Value> = cloud::get(online, "profiles?select=name")?;
+            Ok(rows.first().and_then(|r| r["name"].as_str()).unwrap_or_default().to_string())
+        })
+        .await;
+    }
     with_db(&app, db::your_name)
 }
 
 /// Saves the name to greet you by and returns it as saved.
 #[tauri::command]
-fn set_your_name(app: AppHandle, name: String) -> Result<String, String> {
+async fn set_your_name(app: AppHandle, name: String) -> Result<String, String> {
+    if account::ENABLED {
+        let name = db::check_your_name(&name)?;
+        return cloud::run(&app, move |online| cloud::call(online, "profile_set_name", json!({ "p_name": name }))).await;
+    }
     with_db(&app, |conn| db::set_your_name(conn, &name))?
 }
 
@@ -621,6 +692,9 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let conn = Connection::open(dir.join("tasks.db"))?;
             db::migrate(&conn)?;
+            if account::ENABLED {
+                conn.execute_batch(notes::WINDOWS_TABLE)?;
+            }
             app.manage(Db(Mutex::new(conn)));
             app.manage(Backups(backup::folder(&dir)));
             app.manage(ExtraStatus(Mutex::new(ExtraCopies::default())));

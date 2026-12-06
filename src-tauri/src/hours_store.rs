@@ -2,7 +2,9 @@
 //! The sums themselves are in hours.rs.
 
 use crate::hours::{self, CycleDetail, CycleRow, EntryRow, ReceivedRow, Report};
-use crate::{settings, task_types, with_db};
+use crate::account::{self, Account};
+use crate::{cloud, settings, task_types, with_db};
+use serde_json::json;
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -10,6 +12,9 @@ use tauri::AppHandle;
 const TARGET_KEY: &str = "hours_weekly_target_minutes";
 const LOCAL_NAME_KEY: &str = "hours_local_name";
 const DEFAULT_TARGET: i64 = 35 * 60;
+
+/// What the Hours page reads, when kept online.
+const HOURS_TABLES: [&str; 5] = ["pay_cycles", "time_entries", "invoice_lines", "task_types", "settings"];
 
 /// The tables, added in layout version 12 (see db::migrate).
 pub const TABLES: &str = "
@@ -177,22 +182,40 @@ pub struct Page {
     fx_to: String,
 }
 
-#[tauri::command]
-pub fn hours_report(app: AppHandle) -> std::result::Result<Page, String> {
-    run(&app, |conn| {
-        let report = report_on(conn, &today(conn)?)?;
-        let local_name = settings::get(conn, LOCAL_NAME_KEY)?.unwrap_or_default();
-        // Until a pair is picked: dollars to the local currency, if its name is a currency code.
-        let fallback = crate::exchange::check_code(&local_name).unwrap_or_else(|_| "EUR".into());
-        let fx_from = settings::get(conn, crate::exchange::FROM_KEY)?.unwrap_or_else(|| "USD".into());
-        let fx_to = settings::get(conn, crate::exchange::TO_KEY)?.unwrap_or(fallback);
-        Ok(Page { report, local_name, fx_from, fx_to })
-    })
+fn page(conn: &Connection, today: &str) -> Result<Page> {
+    let report = report_on(conn, today)?;
+    let local_name = settings::get(conn, LOCAL_NAME_KEY)?.unwrap_or_default();
+    // Until a pair is picked: dollars to the local currency, if its name is a currency code.
+    let fallback = crate::exchange::check_code(&local_name).unwrap_or_else(|_| "EUR".into());
+    let fx_from = settings::get(conn, crate::exchange::FROM_KEY)?.unwrap_or_else(|| "USD".into());
+    let fx_to = settings::get(conn, crate::exchange::TO_KEY)?.unwrap_or(fallback);
+    Ok(Page { report, local_name, fx_from, fx_to })
+}
+
+/// A copy of the hours kept online, with this year's and next year's cycles added first.
+fn online_hours(online: &Account, today: &str) -> std::result::Result<Connection, String> {
+    cloud::call::<()>(online, "cycles_keep", json!({ "p_cycles": hours::cycles_to_keep(today) }))?;
+    cloud::snapshot(online, &HOURS_TABLES)
 }
 
 #[tauri::command]
-pub fn hours_cycle(app: AppHandle, id: i64) -> std::result::Result<CycleDetail, String> {
-    run(&app, |conn| detail_of(conn, id))?.ok_or_else(|| "That cycle no longer exists.".into())
+pub async fn hours_report(app: AppHandle) -> std::result::Result<Page, String> {
+    if account::ENABLED {
+        let today = crate::today(&app)?;
+        return cloud::run(&app, move |online| page(&online_hours(online, &today)?, &today).map_err(|e| e.to_string())).await;
+    }
+    run(&app, |conn| page(conn, &today(conn)?))
+}
+
+#[tauri::command]
+pub async fn hours_cycle(app: AppHandle, id: i64) -> std::result::Result<CycleDetail, String> {
+    let found = if account::ENABLED {
+        let today = crate::today(&app)?;
+        cloud::run(&app, move |online| detail_of(&online_hours(online, &today)?, id).map_err(|e| e.to_string())).await?
+    } else {
+        run(&app, |conn| detail_of(conn, id))?
+    };
+    found.ok_or_else(|| "That cycle no longer exists.".into())
 }
 
 #[derive(Deserialize)]
@@ -213,10 +236,11 @@ struct CheckedEntry {
     notes: String,
 }
 
-fn check_entry(app: &AppHandle, details: EntryDetails) -> std::result::Result<CheckedEntry, String> {
+/// Checks an entry against the task types in `conn`.
+fn check_entry(conn: &Connection, details: EntryDetails) -> std::result::Result<CheckedEntry, String> {
     Ok(CheckedEntry {
         date: check_day(&details.date)?,
-        task_type: run(app, |conn| task_types::check(conn, &details.task_type))??,
+        task_type: task_types::check(conn, &details.task_type).map_err(|e| e.to_string())??,
         minutes: hours::parse_duration(&details.duration)?,
         notes: details.notes.trim().to_string(),
     })
@@ -231,16 +255,36 @@ fn add_entry(conn: &Connection, e: &CheckedEntry) -> Result<i64> {
     Ok(cycle)
 }
 
+/// Adds (no id) or changes an entry online, and returns the id of the cycle it went into.
+async fn save_online(app: &AppHandle, id: Option<i64>, details: EntryDetails) -> std::result::Result<i64, String> {
+    cloud::run(app, move |online| {
+        let e = check_entry(&cloud::snapshot(online, &["task_types"])?, details)?;
+        let (start, end) = hours::cycle_of(&e.date).ok_or("That date isn't valid.")?;
+        let args = json!({
+            "p_id": id, "p_start": start, "p_end": end, "p_date": e.date,
+            "p_type": e.task_type, "p_minutes": e.minutes, "p_notes": e.notes,
+        });
+        cloud::call(online, "entry_save", args)
+    })
+    .await
+}
+
 /// Saves an entry and returns the id of the cycle it went into.
 #[tauri::command]
-pub fn add_time_entry(app: AppHandle, details: EntryDetails) -> std::result::Result<i64, String> {
-    let entry = check_entry(&app, details)?;
+pub async fn add_time_entry(app: AppHandle, details: EntryDetails) -> std::result::Result<i64, String> {
+    if account::ENABLED {
+        return save_online(&app, None, details).await;
+    }
+    let entry = crate::local(&app, |conn| check_entry(conn, details))?;
     run(&app, |conn| add_entry(conn, &entry))
 }
 
 #[tauri::command]
-pub fn update_time_entry(app: AppHandle, id: i64, details: EntryDetails) -> std::result::Result<i64, String> {
-    let e = check_entry(&app, details)?;
+pub async fn update_time_entry(app: AppHandle, id: i64, details: EntryDetails) -> std::result::Result<i64, String> {
+    if account::ENABLED {
+        return save_online(&app, Some(id), details).await;
+    }
+    let e = crate::local(&app, |conn| check_entry(conn, details))?;
     let (changed, cycle) = run(&app, |conn| {
         let cycle = cycle_for(conn, &e.date)?;
         let changed = conn.execute(
@@ -253,7 +297,10 @@ pub fn update_time_entry(app: AppHandle, id: i64, details: EntryDetails) -> std:
 }
 
 #[tauri::command]
-pub fn delete_time_entry(app: AppHandle, id: i64) -> std::result::Result<(), String> {
+pub async fn delete_time_entry(app: AppHandle, id: i64) -> std::result::Result<(), String> {
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::remove(online, "time_entries", id)).await;
+    }
     found(run(&app, |conn| conn.execute("DELETE FROM time_entries WHERE id = ?1", [id]))?)
 }
 
@@ -281,23 +328,40 @@ pub fn set_rates(conn: &Connection, id: i64, rate: Option<i64>, local: Option<f6
 }
 
 #[tauri::command]
-pub fn set_cycle_rates(app: AppHandle, id: i64, rate: Option<String>, local_rate: Option<String>) -> std::result::Result<(), String> {
+pub async fn set_cycle_rates(app: AppHandle, id: i64, rate: Option<String>, local_rate: Option<String>) -> std::result::Result<(), String> {
     let rate = check_money(rate)?;
     let local = check_local_rate(local_rate)?;
-    if run(&app, |conn| set_rates(conn, id, rate, local))? { Ok(()) } else { Err("That cycle no longer exists.".into()) }
+    let saved = if account::ENABLED {
+        let args = json!({ "p_id": id, "p_rate": rate, "p_local": local });
+        cloud::run(&app, move |online| cloud::call(online, "cycle_set_rates", args)).await?
+    } else {
+        run(&app, |conn| set_rates(conn, id, rate, local))?
+    };
+    if saved { Ok(()) } else { Err("That cycle no longer exists.".into()) }
 }
 
 #[tauri::command]
-pub fn set_cycle_paid_date(app: AppHandle, id: i64, day: Option<String>) -> std::result::Result<(), String> {
+pub async fn set_cycle_paid_date(app: AppHandle, id: i64, day: Option<String>) -> std::result::Result<(), String> {
     let day = check_optional_day(day)?;
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::change(online, "pay_cycles", id, json!({ "date_paid": day }))).await;
+    }
     found(run(&app, |conn| conn.execute("UPDATE pay_cycles SET date_paid = ?2 WHERE id = ?1", params![id, day]))?)
 }
 
 /// Saves what was paid for one task type in one cycle, or clears it when empty.
 #[tauri::command]
-pub fn set_received(app: AppHandle, cycle_id: i64, task_type: String, amount: Option<String>) -> std::result::Result<(), String> {
-    let task_type = run(&app, |conn| task_types::check(conn, &task_type))??;
+pub async fn set_received(app: AppHandle, cycle_id: i64, task_type: String, amount: Option<String>) -> std::result::Result<(), String> {
     let amount = check_money(amount)?;
+    if account::ENABLED {
+        return cloud::run(&app, move |online| {
+            let copy = cloud::snapshot(online, &["task_types"])?;
+            let task_type = task_types::check(&copy, &task_type).map_err(|e| e.to_string())??;
+            cloud::call(online, "received_set", json!({ "p_cycle_id": cycle_id, "p_type": task_type, "p_cents": amount }))
+        })
+        .await;
+    }
+    let task_type = run(&app, |conn| task_types::check(conn, &task_type))??;
     run(&app, |conn| match amount {
         Some(cents) => conn.execute(
             "INSERT INTO invoice_lines (cycle_id, task_type, received_cents) VALUES (?1, ?2, ?3)
@@ -310,17 +374,27 @@ pub fn set_received(app: AppHandle, cycle_id: i64, task_type: String, amount: Op
 }
 
 #[tauri::command]
-pub fn set_weekly_target(app: AppHandle, hours: String) -> std::result::Result<(), String> {
+pub async fn set_weekly_target(app: AppHandle, hours: String) -> std::result::Result<(), String> {
     let minutes = match hours.trim().parse::<f64>() {
         Ok(h) if h > 0.0 && h <= 168.0 => (h * 60.0).round() as i64,
         _ => return Err("The weekly target must be a number of hours between 0 and 168.".into()),
     };
+    if account::ENABLED {
+        let minutes = minutes.to_string();
+        return cloud::run(&app, move |online| cloud::set_settings(online, &[(TARGET_KEY, Some(&minutes))])).await;
+    }
     run(&app, |conn| settings::set(conn, TARGET_KEY, Some(&minutes.to_string())))
 }
 
 #[tauri::command]
-pub fn set_local_name(app: AppHandle, name: String) -> std::result::Result<(), String> {
+pub async fn set_local_name(app: AppHandle, name: String) -> std::result::Result<(), String> {
     let name: String = name.trim().chars().take(12).collect();
+    if account::ENABLED {
+        return cloud::run(&app, move |online| {
+            cloud::set_settings(online, &[(LOCAL_NAME_KEY, Some(name.as_str()).filter(|n| !n.is_empty()))])
+        })
+        .await;
+    }
     run(&app, |conn| settings::set(conn, LOCAL_NAME_KEY, Some(&name).filter(|n| !n.is_empty()).map(|n| n.as_str())))
 }
 
@@ -349,9 +423,7 @@ fn check_rate_change(d: RateChangeDetails) -> std::result::Result<(String, Optio
     Ok((check_day(&d.effective_date)?, check_money(d.rate)?, check_local_rate(d.local_rate)?, d.notes.trim().to_string()))
 }
 
-#[tauri::command]
-pub fn list_rate_changes(app: AppHandle) -> std::result::Result<Vec<RateChange>, String> {
-    run(&app, |conn| {
+fn rate_changes(conn: &Connection) -> Result<Vec<RateChange>> {
         let mut stmt = conn.prepare(
             "SELECT id, effective_date, rate_cents, local_rate, notes FROM rate_changes ORDER BY effective_date DESC, id DESC",
         )?;
@@ -365,12 +437,26 @@ pub fn list_rate_changes(app: AppHandle) -> std::result::Result<Vec<RateChange>,
             })
         })?;
         rows.collect()
-    })
 }
 
 #[tauri::command]
-pub fn add_rate_change(app: AppHandle, details: RateChangeDetails) -> std::result::Result<(), String> {
+pub async fn list_rate_changes(app: AppHandle) -> std::result::Result<Vec<RateChange>, String> {
+    if account::ENABLED {
+        return cloud::run(&app, |online| rate_changes(&cloud::snapshot(online, &["rate_changes"])?).map_err(|e| e.to_string())).await;
+    }
+    run(&app, rate_changes)
+}
+
+fn rate_change_row(day: String, rate: Option<i64>, local: Option<f64>, notes: String) -> serde_json::Value {
+    json!({ "effective_date": day, "rate_cents": rate, "local_rate": local, "notes": notes })
+}
+
+#[tauri::command]
+pub async fn add_rate_change(app: AppHandle, details: RateChangeDetails) -> std::result::Result<(), String> {
     let (day, rate, local, notes) = check_rate_change(details)?;
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::insert(online, "rate_changes", rate_change_row(day, rate, local, notes))).await;
+    }
     run(&app, |conn| {
         conn.execute(
             "INSERT INTO rate_changes (effective_date, rate_cents, local_rate, notes) VALUES (?1, ?2, ?3, ?4)",
@@ -381,8 +467,11 @@ pub fn add_rate_change(app: AppHandle, details: RateChangeDetails) -> std::resul
 }
 
 #[tauri::command]
-pub fn update_rate_change(app: AppHandle, id: i64, details: RateChangeDetails) -> std::result::Result<(), String> {
+pub async fn update_rate_change(app: AppHandle, id: i64, details: RateChangeDetails) -> std::result::Result<(), String> {
     let (day, rate, local, notes) = check_rate_change(details)?;
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::change(online, "rate_changes", id, rate_change_row(day, rate, local, notes))).await;
+    }
     found(run(&app, |conn| {
         conn.execute(
             "UPDATE rate_changes SET effective_date = ?2, rate_cents = ?3, local_rate = ?4, notes = ?5 WHERE id = ?1",
@@ -392,7 +481,10 @@ pub fn update_rate_change(app: AppHandle, id: i64, details: RateChangeDetails) -
 }
 
 #[tauri::command]
-pub fn delete_rate_change(app: AppHandle, id: i64) -> std::result::Result<(), String> {
+pub async fn delete_rate_change(app: AppHandle, id: i64) -> std::result::Result<(), String> {
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::remove(online, "rate_changes", id)).await;
+    }
     found(run(&app, |conn| conn.execute("DELETE FROM rate_changes WHERE id = ?1", [id]))?)
 }
 
@@ -436,9 +528,7 @@ fn check_issue(d: IssueDetails) -> std::result::Result<CheckedIssue, String> {
     Ok((d.cycle_id, check_day(&d.date_noticed)?, issue_type, check_money(d.amount)?, d.status, d.resolution_notes.trim().into()))
 }
 
-#[tauri::command]
-pub fn list_pay_issues(app: AppHandle) -> std::result::Result<Vec<Issue>, String> {
-    run(&app, |conn| {
+fn pay_issues(conn: &Connection) -> Result<Vec<Issue>> {
         let mut stmt = conn.prepare(
             "SELECT id, cycle_id, date_noticed, issue_type, amount_cents, status, resolution_notes
              FROM pay_issues ORDER BY status = 'Resolved', date_noticed DESC, id DESC",
@@ -455,12 +545,30 @@ pub fn list_pay_issues(app: AppHandle) -> std::result::Result<Vec<Issue>, String
             })
         })?;
         rows.collect()
+}
+
+#[tauri::command]
+pub async fn list_pay_issues(app: AppHandle) -> std::result::Result<Vec<Issue>, String> {
+    if account::ENABLED {
+        return cloud::run(&app, |online| pay_issues(&cloud::snapshot(online, &["pay_issues"])?).map_err(|e| e.to_string())).await;
+    }
+    run(&app, pay_issues)
+}
+
+fn issue_row((cycle, day, kind, amount, status, notes): CheckedIssue) -> serde_json::Value {
+    json!({
+        "cycle_id": cycle, "date_noticed": day, "issue_type": kind, "amount_cents": amount,
+        "status": status, "resolution_notes": notes,
     })
 }
 
 #[tauri::command]
-pub fn add_pay_issue(app: AppHandle, details: IssueDetails) -> std::result::Result<(), String> {
-    let (cycle, day, kind, amount, status, notes) = check_issue(details)?;
+pub async fn add_pay_issue(app: AppHandle, details: IssueDetails) -> std::result::Result<(), String> {
+    let checked = check_issue(details)?;
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::insert(online, "pay_issues", issue_row(checked))).await;
+    }
+    let (cycle, day, kind, amount, status, notes) = checked;
     run(&app, |conn| {
         conn.execute(
             "INSERT INTO pay_issues (cycle_id, date_noticed, issue_type, amount_cents, status, resolution_notes)
@@ -472,8 +580,12 @@ pub fn add_pay_issue(app: AppHandle, details: IssueDetails) -> std::result::Resu
 }
 
 #[tauri::command]
-pub fn update_pay_issue(app: AppHandle, id: i64, details: IssueDetails) -> std::result::Result<(), String> {
-    let (cycle, day, kind, amount, status, notes) = check_issue(details)?;
+pub async fn update_pay_issue(app: AppHandle, id: i64, details: IssueDetails) -> std::result::Result<(), String> {
+    let checked = check_issue(details)?;
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::change(online, "pay_issues", id, issue_row(checked))).await;
+    }
+    let (cycle, day, kind, amount, status, notes) = checked;
     found(run(&app, |conn| {
         conn.execute(
             "UPDATE pay_issues SET cycle_id = ?2, date_noticed = ?3, issue_type = ?4, amount_cents = ?5,
@@ -484,7 +596,10 @@ pub fn update_pay_issue(app: AppHandle, id: i64, details: IssueDetails) -> std::
 }
 
 #[tauri::command]
-pub fn delete_pay_issue(app: AppHandle, id: i64) -> std::result::Result<(), String> {
+pub async fn delete_pay_issue(app: AppHandle, id: i64) -> std::result::Result<(), String> {
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::remove(online, "pay_issues", id)).await;
+    }
     found(run(&app, |conn| conn.execute("DELETE FROM pay_issues WHERE id = ?1", [id]))?)
 }
 
