@@ -149,7 +149,7 @@ fn task_args(details: &TaskDetails) -> serde_json::Value {
 }
 
 // Task, checklist and project commands are async so the window never waits on the internet.
-// Development builds keep these online (account::ENABLED); released builds use the local file.
+// They keep data online (account::ENABLED); unit tests check the local file's code.
 
 #[tauri::command]
 async fn list_tasks(app: AppHandle) -> Result<Vec<db::Task>, String> {

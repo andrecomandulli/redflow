@@ -1,8 +1,8 @@
 //! Signing in to Redflow's online database (Supabase) with Google, and joining with the
 //! sign-up code. The sign-in is kept in the system password store, like the calendar's.
 //!
-//! Only development builds use this until all data has moved online (step 2 of
-//! docs/team-accounts-plan.md); released builds keep working from the local file.
+//! Every build signs in: development builds to the test project, released builds to the
+//! real one (since 0.8.0, see docs/switch-over-day.md).
 
 use crate::google::{answer_browser, random};
 use base64::Engine;
@@ -16,9 +16,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url};
 
-/// Whether this build signs in at all. Turned on for everyone once step 2 is finished.
-/// Off in unit tests, which check the local file.
-pub const ENABLED: bool = cfg!(all(debug_assertions, not(test)));
+/// Whether this build signs in and keeps data online. Off only in unit tests, which check
+/// the local file's code.
+pub const ENABLED: bool = cfg!(not(test));
 
 /// The project's address and its public key. The key is meant to be public: the database's
 /// own rules keep each person's data private. The secret key never goes in the code.

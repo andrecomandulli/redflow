@@ -1,6 +1,6 @@
-//! Redflow's data in the online database. Development builds keep everything here (phase 2c
-//! of docs/team-accounts-plan.md); released builds still use the local file until step 2 is
-//! done. The steps called here are the functions in supabase/migrations.
+//! Redflow's data in the online database, where every build keeps it (phase 2c of
+//! docs/team-accounts-plan.md). The local file's code stays for unit tests and as the
+//! layout of copies and backups. The steps called here are the functions in supabase/migrations.
 //!
 //! Reading mostly goes through `snapshot`: the tables needed are copied into a fresh database
 //! in memory, laid out like the local file, so the same tested code reads them. Changes go
