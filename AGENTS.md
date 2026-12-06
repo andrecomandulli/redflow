@@ -97,6 +97,8 @@ Ask Red before adding frameworks, services or other major dependencies. Prefer f
 - Mac builds cannot be made on Windows. They need a Mac or a macOS build service such as GitHub Actions.
 - Sharing without Mac security warnings needs Apple code signing and notarization (paid Apple Developer account).
 - Each user's data stays on their own computer. Never bundle Red's data into a shared build.
+- In progress (step 2 of docs/team-accounts-plan.md): moving to team accounts on Supabase, with Android to follow. Each person's data is private to them; sign-in is Google only, with a sign-up code; Red is the admin. Until this is finished and released, the app still uses the local SQLite file.
+- Supabase projects (organization "Redflow", us-east-2): **Redflow test** `nsmgvmvshavsulfbgtre` for all building and testing, and **Redflow** `cjrbtaixryzlomztxfwf`, the real one, untouched until Red's data moves. Database changes live in `supabase/migrations/` and are applied with the Supabase connector. `supabase/tests/protection_test.sql` plays people A, B and C and must end with "ALL PROTECTION CHECKS PASSED"; run it in the test project after every database change. The public (publishable) key may be built into the app (Red's OK, 2026-12-06); the secret key and the database password never go in the code, on GitHub or into the chat.
 
 ## Design
 
@@ -195,7 +197,6 @@ The installed app does not update itself. After a change, raise `version` in `sr
 - [ ] How Mac builds are made and whether to pay for Apple signing
 - [ ] How to export data, and whether backups should also go off this computer
 - [ ] Other integrations (for example Trello)
-- [ ] If the app is shared: whether each person sets up their own Google project
 - [ ] Which productivity measures to track
 
 ## Decision log
@@ -252,4 +253,5 @@ The installed app does not update itself. After a change, raise `version` in `sr
 | 2026-12-04 | Export everything as CSV files for Google Sheets, no Excel | Red's choice |
 | 2026-12-04 | Editable task types; a used type is hidden, not deleted | Red asked for editable types; hiding keeps past hours and pay intact |
 | 2026-12-05 | Off season switch above Settings; paused tasks greyed out | Red's choices |
+| 2026-12-06 | Team accounts on Supabase: private data per person, Google sign-in with a sign-up code, Red as admin, internet only, Google verification instead of a Workspace-internal app | Red's choices |
 | 2026-12-06 | Greeting name is a setting, not hard-coded | Red: teammates will use Redflow too (first step toward accounts on Supabase) |
