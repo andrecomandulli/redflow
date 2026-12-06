@@ -61,10 +61,21 @@ These things **stay on each device**, because they belong to that computer:
 
 ### 2d. Moving Red's data
 
-1. Before anything else, take a full backup and a full export of the current file.
-2. Copy everything into Red's account.
-3. Check that the numbers match: tasks, notes, hours and totals.
-4. Keep the old file untouched, as a fallback, for at least a few months.
+Red keeps using Redflow every day, so the copy happens on the day of the switch, not before; anything added in between would otherwise be missing online. That is why backups (2e) are built before the switch.
+
+1. Redflow offers **Move my data** once, the first time someone signs in on a computer whose file has data and whose account is still empty. **Start with an empty account instead** is the other choice.
+2. It makes a backup of the file first, then moves everything in one go: all of it arrives, or none of it does. Links between tasks, projects, notes and hours follow. A second move is refused.
+3. It then shows the numbers on this computer and online side by side: tasks, finished tasks, checklist steps, projects, notes, task types, pay cycles, hour entries, hours, money received, rate changes and payment issues.
+4. The file on the computer is never changed, and stays as a fallback for at least a few months.
+
+Built and rehearsed on 2026-12-06 with a copy of Red's data in the test project (all twelve numbers matched; the copy was deleted afterwards).
+
+Switch-over day, after 2e:
+
+1. Red turns on Google sign-in for the real project, as for the test one.
+2. Claude applies the database steps in  to the real project and sets a starting sign-up code (Red changes it later in the Admin section).
+3. With Red's yes, 0.8.0 is published with accounts turned on.
+4. Red signs in, joins, presses **Move my data** and checks that the numbers match.
 
 ### 2e. Backups after the move
 

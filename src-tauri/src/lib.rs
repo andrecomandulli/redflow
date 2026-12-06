@@ -10,6 +10,7 @@ mod google;
 mod google_commands;
 mod hours;
 mod hours_store;
+mod moving;
 mod notes;
 mod quick_add;
 mod reminders;
@@ -774,6 +775,9 @@ pub fn run() {
             google_commands::update_event,
             google_commands::delete_event,
             google_commands::respond_to_event,
+            moving::move_status,
+            moving::move_data_online,
+            moving::skip_move,
             hours_store::hours_report,
             hours_store::hours_cycle,
             hours_store::add_time_entry,

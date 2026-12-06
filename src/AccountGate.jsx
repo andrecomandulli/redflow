@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Logo } from "./icons";
 
 /** The page around the sign-in steps: the Redflow name, then one card. */
@@ -111,9 +112,87 @@ function Join({ status, onDone, onSignOut }) {
   );
 }
 
+/** Step 3, once per computer: move what this computer's file holds into the account. */
+function MoveData({ offer, onDone }) {
+  const [moved, setMoved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [freshAsked, setFreshAsked] = useState(false);
+
+  async function move() {
+    setBusy(true);
+    setError("");
+    try {
+      setMoved(await invoke("move_data_online"));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startFresh() {
+    try {
+      await invoke("skip_move");
+      onDone();
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  if (moved) {
+    return (
+      <Page>
+        <h1>{moved.allMatch ? "Your data is online" : "Some numbers don't match"}</h1>
+        <p className="muted" role="status">
+          {moved.allMatch
+            ? "Everything arrived. The file on this computer is kept as it was, as a fallback."
+            : "Keep using this computer's file for now and ask for help. Nothing on this computer was changed."}
+        </p>
+        <table className="gate-table">
+          <thead><tr><th>What</th><th>This computer</th><th>Online</th></tr></thead>
+          <tbody>
+            {moved.lines.map((line) => (
+              <tr key={line.label} className={line.here === line.online ? "" : "gate-mismatch"}>
+                <td>{line.label}</td><td>{line.here}</td><td>{line.online}{line.here === line.online ? "" : " (differs)"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {moved.backup && <p className="muted">A backup was made first: {moved.backup}</p>}
+        <button className="primary gate-button" onClick={onDone}>Open Redflow</button>
+      </Page>
+    );
+  }
+  return (
+    <Page>
+      <h1>Move your data online</h1>
+      <p className="muted">This computer has Redflow data from before accounts. Move it into your account once, and it will be on all your devices. A backup is made first, and this computer's file isn't changed.</p>
+      <table className="gate-table">
+        <thead><tr><th>What</th><th>This computer</th></tr></thead>
+        <tbody>
+          {offer.here.map((line) => <tr key={line.label}><td>{line.label}</td><td>{line.value}</td></tr>)}
+        </tbody>
+      </table>
+      <button className="primary gate-button" disabled={busy} onClick={move}>{busy ? "Moving…" : "Move my data"}</button>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {freshAsked ? (
+        <div className="gate-confirm" role="alert">
+          <p>Start with an empty account? This computer's data won't be moved, and you won't be asked again here.</p>
+          <button className="secondary" onClick={startFresh}>Yes, start empty</button>
+          <button className="quiet" onClick={() => setFreshAsked(false)}>Keep my data</button>
+        </div>
+      ) : (
+        <button className="quiet" disabled={busy} onClick={() => setFreshAsked(true)}>Start with an empty account instead</button>
+      )}
+    </Page>
+  );
+}
+
 /** Shows the app only to someone signed in who has joined. Builds without accounts pass straight through. */
 export default function AccountGate({ children }) {
   const [status, setStatus] = useState(null);
+  const [offer, setOffer] = useState(null);
   const [error, setError] = useState("");
 
   async function load() {
@@ -121,7 +200,11 @@ export default function AccountGate({ children }) {
     try {
       // The time zone lets Redflow online work out "today" as you see it.
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      setStatus(await invoke("account_status", { timeZone }));
+      const found = await invoke("account_status", { timeZone });
+      // Only the main window offers to move this computer's data.
+      const main = getCurrentWindow().label === "main";
+      setOffer(found.joined && main ? await invoke("move_status") : { offer: false });
+      setStatus(found);
     } catch (e) {
       setError(String(e));
     }
@@ -158,5 +241,6 @@ export default function AccountGate({ children }) {
     );
   }
   if (!status.joined) return <Join status={status} onDone={load} onSignOut={signOut} />;
+  if (offer?.offer) return <MoveData offer={offer} onDone={() => setOffer({ offer: false })} />;
   return children;
 }

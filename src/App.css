@@ -725,3 +725,10 @@ li form.row { flex-wrap: wrap; }
 .gate-field { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .gate-field input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .gate-button { padding: 0 20px; align-self: stretch; }
+.gate-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.gate-table th, .gate-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.gate-table th { font-weight: 600; color: var(--muted); }
+.gate-table td + td, .gate-table th + th { text-align: right; font-variant-numeric: tabular-nums; }
+.gate-mismatch td { color: var(--highlight); font-weight: 600; }
+.gate-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; }
+.gate-confirm p { flex-basis: 100%; }
