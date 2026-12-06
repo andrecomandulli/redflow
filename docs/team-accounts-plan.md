@@ -73,7 +73,7 @@ Built and rehearsed on 2026-12-06 with a copy of Red's data in the test project 
 Switch-over day, after 2e:
 
 1. Red turns on Google sign-in for the real project, as for the test one.
-2. Claude applies the database steps in  to the real project and sets a starting sign-up code (Red changes it later in the Admin section).
+2. Claude applies the database steps in `supabase/migrations` to the real project and sets a starting sign-up code (Red changes it later in the Admin section).
 3. With Red's yes, 0.8.0 is published with accounts turned on.
 4. Red signs in, joins, presses **Move my data** and checks that the numbers match.
 
