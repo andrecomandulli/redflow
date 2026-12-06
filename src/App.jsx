@@ -50,16 +50,20 @@ function summaryText(total, open) {
  * Weekday tasks rest at the weekend, and every-day tasks stop after their end date. */
 function isForToday(task, today) {
   if (task.done) return task.completed_on === today;
+  // Paused for off season: not part of today.
+  if (task.paused) return false;
   return (!task.due_date || task.due_date <= today) && !restsToday(task, today);
 }
 
 function groupTasks(tasks, today) {
-  const open = tasks.filter((t) => !t.done);
+  const open = tasks.filter((t) => !t.done && !t.paused);
+  // Paused for off season: listed greyed out after the other every-day tasks.
+  const paused = tasks.filter((t) => !t.done && t.paused);
   return [
     ["Overdue", open.filter((t) => t.due_date && t.due_date < today)],
     ["Today", open.filter((t) => t.due_date === today)],
     ["Upcoming", open.filter((t) => t.due_date > today)],
-    ["Every day", open.filter(isEveryDay)],
+    ["Every day", [...open.filter(isEveryDay), ...paused]],
     ["No date", open.filter((t) => !t.due_date && !isEveryDay(t))],
     ["Completed", tasks.filter((t) => t.done)],
   ].filter(([, group]) => group.length > 0);
@@ -72,6 +76,8 @@ export default function App() {
   const [tasks, setTasks] = useState(null);
   const [projects, setProjects] = useState([]);
   const [notes, setNotes] = useState([]);
+  // Off season pauses the daily tasks marked for it.
+  const [offSeason, setOffSeason] = useState(false);
   // Finished tasks per day, this week and last.
   const [counts, setCounts] = useState([]);
   // The checklist steps of every task.
@@ -118,13 +124,15 @@ export default function App() {
 
   async function refresh() {
     const start = weekStart(toDay(new Date()));
-    const [nextTasks, nextProjects, nextNotes, nextCounts, nextSteps] = await Promise.all([
+    const [nextTasks, nextProjects, nextNotes, nextCounts, nextSteps, nextOffSeason] = await Promise.all([
       invoke("list_tasks"),
       invoke("list_projects"),
       invoke("list_notes"),
       invoke("completed_per_day", { from: addDays(start, -7), to: addDays(start, 6) }),
       invoke("list_steps"),
+      invoke("off_season"),
     ]);
+    setOffSeason(nextOffSeason);
     setSteps(nextSteps);
     setCounts(nextCounts);
     setTasks(nextTasks);
@@ -216,6 +224,9 @@ export default function App() {
 
   const toggleTask = (task) =>
     change("set_task_done", { id: task.id, done: !task.done, due: task.due_date }, "Could not update the task.");
+
+  const toggleOffSeason = () =>
+    change("set_off_season", { on: !offSeason }, "Could not change off season.");
 
   const updateTask = (task, details) =>
     change("update_task", { id: task.id, details }, "Could not save the change.");
@@ -427,7 +438,21 @@ export default function App() {
         {VIEWS.map((name) => navButton(name, name))}
         {projects.some((p) => !p.archived) && <div className="nav-heading">Active projects</div>}
         {projects.filter((p) => !p.archived || p.id === view).map((p) => navButton(p.id, p.name))}
-        <div className="nav-bottom">{navButton("Settings", "Settings")}</div>
+        <div className="nav-bottom">
+          <div className="season">
+            <button className="nav-item season-switch" role="switch" aria-checked={offSeason}
+              aria-describedby="season-tip" onClick={toggleOffSeason}>
+              <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>
+              <span className="nav-name">Off season</span>
+            </button>
+            <span id="season-tip" className="season-tip" role="tooltip">
+              {offSeason
+                ? "On: daily tasks marked \"Pause in off season\" are greyed out, with no reminders. Turn off to bring them back."
+                : "Turn on when no class is running. Daily tasks marked \"Pause in off season\" are greyed out, with no reminders, until you turn it off."}
+            </span>
+          </div>
+          {navButton("Settings", "Settings")}
+        </div>
       </nav>
 
       <main>

@@ -6,7 +6,7 @@ const REPEATS = { daily: "Daily", weekdays: "Weekdays", weekly: "Weekly", monthl
 // Without a date these are for every (week)day.
 const NO_DATE_NAMES = { daily: "Every day", weekdays: "Every weekday" };
 
-export const EMPTY_TASK = { title: "", priority: 2, dueDate: null, projectId: null, repeat: null, repeatUntil: null };
+export const EMPTY_TASK = { title: "", priority: 2, dueDate: null, projectId: null, repeat: null, repeatUntil: null, seasonal: false };
 
 /** The project, priority, due date and repeat controls, shared by adding and editing. */
 export default function TaskFields({ values, projects, canRepeat = true, onChange }) {
@@ -75,6 +75,12 @@ export default function TaskFields({ values, projects, canRepeat = true, onChang
             value={values.repeatUntil ?? ""}
             onChange={(e) => set({ repeatUntil: e.target.value || null })}
           />
+        </label>
+      )}
+      {canRepeat && NO_DATE_NAMES[values.repeat] && (
+        <label className="seasonal-check check" title="While Off season is on (above Settings), this task is greyed out and gives no reminders.">
+          <input type="checkbox" checked={!!values.seasonal} onChange={(e) => set({ seasonal: e.target.checked })} />
+          Pause in off season
         </label>
       )}
     </>

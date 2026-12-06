@@ -71,13 +71,14 @@ fn name_some(names: &[String]) -> String {
 
 /// Unfinished tasks due today or earlier, as one reminder. None when there are none.
 pub fn tasks_reminder(conn: &Connection, today: &str) -> Result<Option<Reminder>> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT title, coalesce(due_date < ?1, 0) FROM tasks
-         WHERE completed_at IS NULL AND (due_date <= ?1 OR (
+         WHERE completed_at IS NULL AND NOT {PAUSED} AND (due_date <= ?1 OR (
                    due_date IS NULL AND (repeat_until IS NULL OR repeat_until >= ?1)
                    AND (repeat = 'daily' OR (repeat = 'weekdays' AND strftime('%w', ?1) NOT IN ('0', '6')))))
          ORDER BY due_date, priority, id",
-    )?;
+        PAUSED = crate::db::PAUSED
+    ))?;
     let rows: Vec<(String, bool)> = stmt.query_map([today], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<_>>()?;
     if rows.is_empty() {
         return Ok(None);
@@ -203,6 +204,10 @@ mod tests {
         assert_eq!(saturday.body, "Stretch, Late, Call and 1 more");
         assert_eq!(due_tasks_reminder(&conn, "2026-12-04 15:00").unwrap(), None);
         assert!(due_tasks_reminder(&conn, "2026-12-05 09:01").unwrap().is_some());
+        // Off season: a seasonal task gets no reminder.
+        conn.execute("UPDATE tasks SET seasonal = 1 WHERE title = 'Stretch'", []).unwrap();
+        crate::db::set_off_season(&conn, true, "2026-12-05").unwrap();
+        assert_eq!(tasks_reminder(&conn, "2026-12-05").unwrap().unwrap().body, "Late, Call and Later");
     }
 
     #[test]

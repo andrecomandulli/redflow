@@ -9,6 +9,7 @@ const detailsFor = (task, dueDate) => ({
   projectId: task.project_id,
   repeat: task.repeat,
   repeatUntil: task.repeat_until,
+  seasonal: task.seasonal,
 });
 
 function OverdueRow({ task, today, onMove }) {
@@ -42,7 +43,7 @@ function OverdueRow({ task, today, onMove }) {
 /** Asks for a new date for each overdue task. Hidden when nothing is overdue. */
 export default function OverduePlan({ tasks, today, onUpdate }) {
   const [movingAll, setMovingAll] = useState(false);
-  const overdue = tasks.filter((t) => !t.done && t.due_date && t.due_date < today);
+  const overdue = tasks.filter((t) => !t.done && !t.paused && t.due_date && t.due_date < today);
   if (overdue.length === 0) return null;
 
   const move = (task, day) => onUpdate(task, detailsFor(task, day));

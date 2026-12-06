@@ -1,5 +1,6 @@
 //! Reads and writes tasks and projects in the local SQLite file.
 
+use crate::settings;
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +22,17 @@ pub struct Task {
     pub repeat_day: Option<i64>,
     /// The last day a repeating task comes back, or nothing to repeat for good.
     pub repeat_until: Option<String>,
+    /// A daily or weekday task that rests while off season is on.
+    pub seasonal: bool,
+    /// Seasonal, and off season is on: shown greyed out, never overdue, no reminder.
+    pub paused: bool,
 }
+
+/// The setting that is "1" while off season is on.
+pub const OFF_SEASON_KEY: &str = "off_season";
+
+/// SQL that is true for a task of `tasks` that off season pauses right now.
+pub const PAUSED: &str = "(tasks.seasonal = 1 AND EXISTS (SELECT 1 FROM settings WHERE key = 'off_season' AND value = '1'))";
 
 /// "weekdays" is Monday to Friday.
 pub const REPEATS: [&str; 4] = ["daily", "weekdays", "weekly", "monthly"];
@@ -39,6 +50,9 @@ pub struct TaskDetails {
     /// The last day it repeats. Only for a repeating task.
     #[serde(default)]
     pub repeat_until: Option<String>,
+    /// Rests in off season. Only for a daily or weekday task.
+    #[serde(default)]
+    pub seasonal: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -225,23 +239,33 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         crate::task_types::create(conn)?;
         conn.execute_batch("PRAGMA user_version = 13; COMMIT;")?;
     }
+    if version < 14 {
+        // Daily tasks that rest in off season.
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE tasks ADD COLUMN seasonal INTEGER NOT NULL DEFAULT 0;
+             PRAGMA user_version = 14;
+             COMMIT;",
+        )?;
+    }
     Ok(())
 }
 
 /// Every unfinished task, plus the finished ones from today and the latest 100.
 /// Most urgent first; finished tasks last, newest first.
 pub fn list(conn: &Connection) -> Result<Vec<Task>> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT id, title, priority, due_date, completed_at IS NOT NULL,
-                date(completed_at, 'localtime'), project_id, repeat, repeat_day, repeat_until
+                date(completed_at, 'localtime'), project_id, repeat, repeat_day, repeat_until,
+                seasonal, {PAUSED}
          FROM tasks
          WHERE completed_at IS NULL
             OR date(completed_at, 'localtime') = date('now', 'localtime')
             OR id IN (SELECT id FROM tasks WHERE completed_at IS NOT NULL
                       ORDER BY completed_at DESC LIMIT 100)
          ORDER BY completed_at IS NOT NULL, completed_at DESC,
-                  due_date IS NULL, due_date, priority, id",
-    )?;
+                  due_date IS NULL, due_date, priority, id"
+    ))?;
     let rows = stmt.query_map([], |row| {
         Ok(Task {
             id: row.get(0)?,
@@ -254,6 +278,8 @@ pub fn list(conn: &Connection) -> Result<Vec<Task>> {
             repeat: row.get(7)?,
             repeat_day: row.get(8)?,
             repeat_until: row.get(9)?,
+            seasonal: row.get(10)?,
+            paused: row.get(11)?,
         })
     })?;
     rows.collect()
@@ -321,9 +347,9 @@ pub fn is_valid_day(conn: &Connection, day: &str) -> Result<bool> {
 
 pub fn add(conn: &Connection, task: &TaskDetails) -> Result<()> {
     conn.execute(
-        "INSERT INTO tasks (title, priority, due_date, project_id, repeat, repeat_day, repeat_until)
-         VALUES (?1, ?2, ?3, ?4, ?5, CAST(strftime('%d', ?3) AS INTEGER), ?6)",
-        params![task.title, task.priority, task.due_date, task.project_id, task.repeat, task.repeat_until],
+        "INSERT INTO tasks (title, priority, due_date, project_id, repeat, repeat_day, repeat_until, seasonal)
+         VALUES (?1, ?2, ?3, ?4, ?5, CAST(strftime('%d', ?3) AS INTEGER), ?6, ?7)",
+        params![task.title, task.priority, task.due_date, task.project_id, task.repeat, task.repeat_until, task.seasonal],
     )?;
     Ok(())
 }
@@ -362,6 +388,29 @@ fn next_due(conn: &Connection, repeat: &str, due: &str, day: i64, today: &str) -
 /// and haven't reached their end date: each one leaves a finished copy for that day (so the weekly
 /// counts keep it) and opens again, with its checklist unticked. A weekday task that opens on a
 /// weekend stays out of sight until Monday.
+pub fn off_season(conn: &Connection) -> Result<bool> {
+    Ok(settings::get(conn, OFF_SEASON_KEY)?.as_deref() == Some("1"))
+}
+
+/// Turns off season on or off. Turning it off brings dated seasonal tasks that fell behind
+/// up to today (a weekday task to Monday at the weekend), so they don't all show as overdue.
+pub fn set_off_season(conn: &Connection, on: bool, today: &str) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    settings::set(&tx, OFF_SEASON_KEY, on.then_some("1"))?;
+    if !on {
+        tx.execute(
+            "UPDATE tasks SET due_date = CASE
+                 WHEN repeat = 'weekdays' AND strftime('%w', ?1) = '6' THEN date(?1, '+2 day')
+                 WHEN repeat = 'weekdays' AND strftime('%w', ?1) = '0' THEN date(?1, '+1 day')
+                 ELSE ?1 END
+             WHERE seasonal = 1 AND completed_at IS NULL AND repeat IN ('daily', 'weekdays')
+               AND due_date < ?1 AND (repeat_until IS NULL OR repeat_until >= ?1)",
+            [today],
+        )?;
+    }
+    tx.commit()
+}
+
 pub fn reopen_daily(conn: &Connection, today: &str) -> Result<usize> {
     let tx = conn.unchecked_transaction()?;
     let finished = "repeat IN ('daily', 'weekdays') AND due_date IS NULL AND completed_at IS NOT NULL
@@ -467,9 +516,9 @@ pub fn update(conn: &Connection, id: i64, task: &TaskDetails) -> Result<bool> {
         "UPDATE tasks SET title = ?2, priority = ?3, due_date = ?4, project_id = ?5, repeat = ?6,
              repeat_day = CASE WHEN due_date IS ?4 AND repeat IS ?6 THEN repeat_day
                                ELSE CAST(strftime('%d', ?4) AS INTEGER) END,
-             repeat_until = ?7
+             repeat_until = ?7, seasonal = ?8
          WHERE id = ?1",
-        params![id, task.title, task.priority, task.due_date, task.project_id, task.repeat, task.repeat_until],
+        params![id, task.title, task.priority, task.due_date, task.project_id, task.repeat, task.repeat_until, task.seasonal],
     )?;
     Ok(changed == 1)
 }
@@ -538,6 +587,7 @@ mod tests {
             project_id: project,
             repeat: None,
             repeat_until: None,
+            seasonal: false,
         }
     }
 
@@ -553,6 +603,34 @@ mod tests {
 
     fn titles(conn: &Connection) -> Vec<String> {
         list(conn).unwrap().into_iter().map(|t| t.title).collect()
+    }
+
+    #[test]
+    fn off_season_pauses_seasonal_tasks_and_catches_them_up() {
+        let conn = test_db();
+        let seasonal = |title: &str, repeat: &str, due: Option<&str>| TaskDetails {
+            repeat: Some(repeat.into()),
+            seasonal: true,
+            ..details(title, 2, due, None)
+        };
+        add(&conn, &seasonal("Class prep", "daily", None)).unwrap();
+        add(&conn, &seasonal("Grade", "weekdays", Some("2026-11-20"))).unwrap();
+        add(&conn, &seasonal("Roll call", "daily", Some("2026-11-20"))).unwrap();
+        add(&conn, &TaskDetails { repeat: Some("daily".into()), ..details("Stretch", 2, None, None) }).unwrap();
+        let paused = |conn: &Connection| -> Vec<String> {
+            list(conn).unwrap().into_iter().filter(|t| t.paused).map(|t| t.title).collect()
+        };
+        assert!(paused(&conn).is_empty());
+        set_off_season(&conn, true, "2026-12-05").unwrap();
+        assert!(off_season(&conn).unwrap());
+        assert_eq!(paused(&conn), ["Grade", "Roll call", "Class prep"]);
+        // Turning it off on a Saturday: the daily task comes to today, the weekday one to Monday.
+        set_off_season(&conn, false, "2026-12-05").unwrap();
+        assert!(paused(&conn).is_empty());
+        let due = |title: &str| list(&conn).unwrap().into_iter().find(|t| t.title == title).unwrap().due_date;
+        assert_eq!(due("Grade").as_deref(), Some("2026-12-07"));
+        assert_eq!(due("Roll call").as_deref(), Some("2026-12-05"));
+        assert_eq!(due("Class prep"), None);
     }
 
     #[test]

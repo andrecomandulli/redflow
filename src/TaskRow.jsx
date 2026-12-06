@@ -20,6 +20,7 @@ export default function TaskRow({
       projectId: task.project_id,
       repeat: task.repeat,
       repeatUntil: task.repeat_until,
+      seasonal: task.seasonal,
     });
     row.open("edit");
   }
@@ -63,11 +64,11 @@ export default function TaskRow({
   }
 
   const due = dueLabel(task, today);
-  const overdue = !task.done && task.due_date && task.due_date < today;
+  const overdue = !task.done && !task.paused && task.due_date && task.due_date < today;
   const project = showProject && projects.find((p) => p.id === task.project_id)?.name;
 
   return (
-    <li>
+    <li className={task.paused && !task.done ? "paused" : undefined}>
       <div className="row">
         <label className={task.done ? "done" : ""}>
           <input type="checkbox" checked={task.done} onChange={() => onToggle(task)} />
@@ -77,6 +78,7 @@ export default function TaskRow({
               <span className="details">
                 {due && <span className={overdue ? "overdue" : ""}>{due}</span>}
                 {task.repeat && <span>{repeatLabel(task, today)}</span>}
+                {task.paused && !task.done && <span>Paused for off season</span>}
                 {project && <span>{project}</span>}
               </span>
             )}

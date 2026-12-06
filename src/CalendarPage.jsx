@@ -123,7 +123,7 @@ export default function CalendarPage({ calendar, tasks, now, today, search, erro
   const canAdd = calendar.signed_in && editable.length > 0;
   const matches = (...texts) => texts.some((text) => text.toLowerCase().includes(search));
   const events = calendar.events.filter((e) => matches(e.title, e.location));
-  const due = withRepeats(tasks.filter((t) => !t.done && t.due_date && matches(t.title)), addDays(today, MOST_DAYS));
+  const due = withRepeats(tasks.filter((t) => !t.done && !t.paused && t.due_date && matches(t.title)), addDays(today, MOST_DAYS));
   // Looked up each time, so the window shows the latest version and closes when the item is gone.
   const openEvent = popup?.event && calendar.events.find((e) => eventKey(e) === popup.event);
   // Ticking a repeating task moves it to another day, which also closes the window.

@@ -102,6 +102,8 @@ fn check_details(conn: &Connection, mut task: TaskDetails) -> Result<TaskDetails
     } else {
         task.repeat_until = None;
     }
+    // Only daily and weekday tasks rest in off season.
+    task.seasonal &= task.repeat.as_deref().is_some_and(|r| ["daily", "weekdays"].contains(&r));
     Ok(task)
 }
 
@@ -465,6 +467,22 @@ async fn hide_quick_add(app: AppHandle) {
     quick_add::hide(&app)
 }
 
+/// Whether off season is on.
+#[tauri::command]
+fn off_season(app: AppHandle) -> Result<bool, String> {
+    with_db(&app, db::off_season)
+}
+
+/// Turns off season on or off, and tells every window.
+#[tauri::command]
+fn set_off_season(app: AppHandle, on: bool) -> Result<(), String> {
+    with_db(&app, |conn| {
+        let today: String = conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0))?;
+        db::set_off_season(conn, on, &today)
+    })?;
+    tasks_changed(app)
+}
+
 /// Tells every window that the tasks changed, after one is added from quick add.
 #[tauri::command]
 fn tasks_changed(app: AppHandle) -> Result<(), String> {
@@ -604,6 +622,8 @@ pub fn run() {
             hours_store::add_pay_issue,
             hours_store::update_pay_issue,
             hours_store::delete_pay_issue,
+            off_season,
+            set_off_season,
             task_types::list_task_types,
             task_types::add_task_type,
             task_types::rename_task_type,
