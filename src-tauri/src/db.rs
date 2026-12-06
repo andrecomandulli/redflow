@@ -4,7 +4,7 @@ use crate::settings;
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Task {
     pub id: i64,
     pub title: String,
@@ -58,7 +58,7 @@ pub struct TaskDetails {
     pub seasonal: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Project {
     pub id: i64,
     pub name: String,
@@ -288,7 +288,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Task>> {
     rows.collect()
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct Step {
     pub id: i64,
     pub task_id: i64,
@@ -326,7 +326,7 @@ pub fn delete_step(conn: &Connection, id: i64) -> Result<bool> {
     Ok(changed == 1)
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct DayCount {
     pub day: String,
     pub count: i64,

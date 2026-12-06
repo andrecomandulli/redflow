@@ -119,7 +119,9 @@ export default function AccountGate({ children }) {
   async function load() {
     setError("");
     try {
-      setStatus(await invoke("account_status"));
+      // The time zone lets Redflow online work out "today" as you see it.
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      setStatus(await invoke("account_status", { timeZone }));
     } catch (e) {
       setError(String(e));
     }

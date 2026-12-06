@@ -53,6 +53,9 @@ pub struct Account {
     session: Mutex<Option<Session>>,
     sign_in: Mutex<Option<SignIn>>,
     attempts: AtomicU64,
+    /// The computer's time zone, such as "America/New_York", so "today" and the day a task
+    /// was finished are worked out as the person sees them.
+    time_zone: Mutex<String>,
 }
 
 /// What the screen needs to know: whether to show the sign-in, the code, or the app.
@@ -105,6 +108,7 @@ impl Account {
             session: Mutex::new(None),
             sign_in: Mutex::new(None),
             attempts: AtomicU64::new(0),
+            time_zone: Mutex::new("UTC".into()),
         }
     }
 
@@ -194,6 +198,18 @@ impl Account {
             .body(body.map(|b| b.to_string()).unwrap_or_default())
             .map_err(|e| e.to_string())?;
         read(self.agent.run(request))
+    }
+
+    pub fn time_zone(&self) -> String {
+        self.time_zone.lock().map(|zone| zone.clone()).unwrap_or_else(|_| "UTC".into())
+    }
+
+    pub fn set_time_zone(&self, zone: &str) {
+        if let Ok(mut current) = self.time_zone.lock()
+            && !zone.trim().is_empty()
+        {
+            *current = zone.trim().into();
+        }
     }
 
     pub fn status(&self) -> Result<Status, String> {
@@ -350,7 +366,7 @@ fn read_redirect(line: &str, state: &str) -> Option<Result<String, String>> {
 
 // --- Commands ---
 
-async fn in_background<T: Send + 'static>(
+pub(crate) async fn in_background<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&Account) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -360,7 +376,10 @@ async fn in_background<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub async fn account_status(app: AppHandle) -> Result<Status, String> {
+pub async fn account_status(app: AppHandle, time_zone: Option<String>) -> Result<Status, String> {
+    if let Some(zone) = time_zone {
+        app.state::<Account>().set_time_zone(&zone);
+    }
     in_background(app, |account| account.status()).await
 }
 

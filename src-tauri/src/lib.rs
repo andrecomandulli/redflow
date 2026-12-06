@@ -1,6 +1,7 @@
 mod account;
 mod backup;
 mod calendar;
+mod cloud;
 mod db;
 mod drive;
 mod exchange;
@@ -22,6 +23,7 @@ mod updates;
 use db::TaskDetails;
 use notes::{Note, NoteDetails};
 use rusqlite::Connection;
+use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -124,104 +126,178 @@ fn require_found(result: rusqlite::Result<bool>) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
-fn list_tasks(db: State<Db>) -> Result<Vec<db::Task>, String> {
+/// Runs one step on the local file, for builds that don't use Redflow online yet.
+fn local<T>(app: &AppHandle, step: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
+    let db = app.state::<Db>();
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    let today: String = conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0)).map_err(|e| e.to_string())?;
-    db::reopen_daily(&conn, &today).map_err(|e| e.to_string())?;
-    db::list(&conn).map_err(|e| e.to_string())
+    step(&conn)
+}
+
+/// Today's date on this computer, as YYYY-MM-DD.
+fn today(app: &AppHandle) -> Result<String, String> {
+    with_db(app, |conn| conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0)))
+}
+
+fn task_args(details: &TaskDetails) -> serde_json::Value {
+    json!({
+        "p_title": details.title, "p_priority": details.priority, "p_due_date": details.due_date,
+        "p_project_id": details.project_id, "p_repeat": details.repeat,
+        "p_repeat_until": details.repeat_until, "p_seasonal": details.seasonal,
+    })
+}
+
+// Task, checklist and project commands are async so the window never waits on the internet.
+// Development builds keep these online (account::ENABLED); released builds use the local file.
+
+#[tauri::command]
+async fn list_tasks(app: AppHandle) -> Result<Vec<db::Task>, String> {
+    let today = today(&app)?;
+    if account::ENABLED {
+        return cloud::run(&app, move |online| {
+            let zone = online.time_zone();
+            cloud::call::<i64>(online, "reopen_daily", json!({ "p_today": today, "p_tz": zone }))?;
+            cloud::call(online, "tasks_list", json!({ "p_tz": zone }))
+        })
+        .await;
+    }
+    local(&app, |conn| {
+        db::reopen_daily(conn, &today).map_err(|e| e.to_string())?;
+        db::list(conn).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
-fn add_task(db: State<Db>, details: TaskDetails) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    let details = check_details(&conn, details)?;
-    db::add(&conn, &details).map_err(|e| e.to_string())
+async fn add_task(app: AppHandle, details: TaskDetails) -> Result<(), String> {
+    let details = local(&app, |conn| check_details(conn, details))?;
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::call(online, "task_add", task_args(&details))).await;
+    }
+    local(&app, |conn| db::add(conn, &details).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
-fn update_task(db: State<Db>, id: i64, details: TaskDetails) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    let details = check_details(&conn, details)?;
-    require_found(db::update(&conn, id, &details))
+async fn update_task(app: AppHandle, id: i64, details: TaskDetails) -> Result<(), String> {
+    let details = local(&app, |conn| check_details(conn, details))?;
+    if account::ENABLED {
+        let mut args = task_args(&details);
+        args["p_id"] = json!(id);
+        return cloud::run(&app, move |online| cloud::call(online, "task_update", args)).await;
+    }
+    local(&app, |conn| require_found(db::update(conn, id, &details)))
 }
 
 #[tauri::command]
-fn set_task_done(db: State<Db>, id: i64, done: bool, due: Option<String>) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::set_done(&conn, id, done, due.as_deref()))
+async fn set_task_done(app: AppHandle, id: i64, done: bool, due: Option<String>) -> Result<(), String> {
+    if account::ENABLED {
+        let args = json!({ "p_id": id, "p_done": done, "p_due": due, "p_today": today(&app)? });
+        return cloud::run(&app, move |online| cloud::call(online, "task_set_done", args)).await;
+    }
+    local(&app, |conn| require_found(db::set_done(conn, id, done, due.as_deref())))
 }
 
 #[tauri::command]
-fn list_steps(db: State<Db>) -> Result<Vec<db::Step>, String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::list_steps(&conn).map_err(|e| e.to_string())
+async fn list_steps(app: AppHandle) -> Result<Vec<db::Step>, String> {
+    if account::ENABLED {
+        return cloud::run(&app, |online| {
+            cloud::get(online, "task_steps?select=id,task_id,text,done&order=task_id,id")
+        })
+        .await;
+    }
+    local(&app, |conn| db::list_steps(conn).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
-fn add_step(db: State<Db>, task_id: i64, text: String) -> Result<(), String> {
+async fn add_step(app: AppHandle, task_id: i64, text: String) -> Result<(), String> {
     let text = match text.trim() {
         "" => return Err("A step needs some text.".into()),
         text => text.to_string(),
     };
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::add_step(&conn, task_id, &text))
+    if account::ENABLED {
+        let args = json!({ "p_task_id": task_id, "p_text": text });
+        return cloud::run(&app, move |online| cloud::call(online, "step_add", args)).await;
+    }
+    local(&app, |conn| require_found(db::add_step(conn, task_id, &text)))
 }
 
 #[tauri::command]
-fn set_step_done(db: State<Db>, id: i64, done: bool) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::set_step_done(&conn, id, done))
+async fn set_step_done(app: AppHandle, id: i64, done: bool) -> Result<(), String> {
+    if account::ENABLED {
+        let args = json!({ "p_id": id, "p_done": done });
+        return cloud::run(&app, move |online| cloud::call(online, "step_set_done", args)).await;
+    }
+    local(&app, |conn| require_found(db::set_step_done(conn, id, done)))
 }
 
 #[tauri::command]
-fn delete_step(db: State<Db>, id: i64) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::delete_step(&conn, id))
+async fn delete_step(app: AppHandle, id: i64) -> Result<(), String> {
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::call(online, "step_delete", json!({ "p_id": id }))).await;
+    }
+    local(&app, |conn| require_found(db::delete_step(conn, id)))
 }
 
 #[tauri::command]
-fn completed_per_day(db: State<Db>, from: String, to: String) -> Result<Vec<db::DayCount>, String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::completed_per_day(&conn, &from, &to).map_err(|e| e.to_string())
+async fn completed_per_day(app: AppHandle, from: String, to: String) -> Result<Vec<db::DayCount>, String> {
+    if account::ENABLED {
+        return cloud::run(&app, move |online| {
+            let args = json!({ "p_from": from, "p_to": to, "p_tz": online.time_zone() });
+            cloud::call(online, "completed_per_day", args)
+        })
+        .await;
+    }
+    local(&app, |conn| db::completed_per_day(conn, &from, &to).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
-fn delete_task(db: State<Db>, id: i64) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::delete(&conn, id))
+async fn delete_task(app: AppHandle, id: i64) -> Result<(), String> {
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::call(online, "task_delete", json!({ "p_id": id }))).await;
+    }
+    local(&app, |conn| require_found(db::delete(conn, id)))
 }
 
 #[tauri::command]
-fn list_projects(db: State<Db>) -> Result<Vec<db::Project>, String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::list_projects(&conn).map_err(|e| e.to_string())
+async fn list_projects(app: AppHandle) -> Result<Vec<db::Project>, String> {
+    if account::ENABLED {
+        return cloud::run(&app, |online| cloud::call(online, "projects_list", json!({}))).await;
+    }
+    local(&app, |conn| db::list_projects(conn).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
-fn add_project(db: State<Db>, name: String) -> Result<(), String> {
+async fn add_project(app: AppHandle, name: String) -> Result<(), String> {
     let name = clean_name(&name)?;
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    db::add_project(&conn, &name).map_err(explain)
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::call(online, "project_add", json!({ "p_name": name }))).await;
+    }
+    local(&app, |conn| db::add_project(conn, &name).map_err(explain))
 }
 
 #[tauri::command]
-fn rename_project(db: State<Db>, id: i64, name: String) -> Result<(), String> {
+async fn rename_project(app: AppHandle, id: i64, name: String) -> Result<(), String> {
     let name = clean_name(&name)?;
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::rename_project(&conn, id, &name))
+    if account::ENABLED {
+        let args = json!({ "p_id": id, "p_name": name });
+        return cloud::run(&app, move |online| cloud::call(online, "project_rename", args)).await;
+    }
+    local(&app, |conn| require_found(db::rename_project(conn, id, &name)))
 }
 
 #[tauri::command]
-fn set_project_archived(db: State<Db>, id: i64, archived: bool) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::set_project_archived(&conn, id, archived))
+async fn set_project_archived(app: AppHandle, id: i64, archived: bool) -> Result<(), String> {
+    if account::ENABLED {
+        let args = json!({ "p_id": id, "p_archived": archived });
+        return cloud::run(&app, move |online| cloud::call(online, "project_set_archived", args)).await;
+    }
+    local(&app, |conn| require_found(db::set_project_archived(conn, id, archived)))
 }
 
 #[tauri::command]
-fn delete_project(db: State<Db>, id: i64) -> Result<(), String> {
-    let conn = db.0.lock().map_err(|e| e.to_string())?;
-    require_found(db::delete_project(&conn, id))
+async fn delete_project(app: AppHandle, id: i64) -> Result<(), String> {
+    if account::ENABLED {
+        return cloud::run(&app, move |online| cloud::call(online, "project_delete", json!({ "p_id": id }))).await;
+    }
+    local(&app, |conn| require_found(db::delete_project(conn, id)))
 }
 
 #[tauri::command]
@@ -470,7 +546,10 @@ async fn hide_quick_add(app: AppHandle) {
 
 /// Whether off season is on.
 #[tauri::command]
-fn off_season(app: AppHandle) -> Result<bool, String> {
+async fn off_season(app: AppHandle) -> Result<bool, String> {
+    if account::ENABLED {
+        return cloud::run(&app, |online| cloud::call(online, "off_season_on", json!({}))).await;
+    }
     with_db(&app, db::off_season)
 }
 
@@ -488,11 +567,14 @@ fn set_your_name(app: AppHandle, name: String) -> Result<String, String> {
 
 /// Turns off season on or off, and tells every window.
 #[tauri::command]
-fn set_off_season(app: AppHandle, on: bool) -> Result<(), String> {
-    with_db(&app, |conn| {
-        let today: String = conn.query_row("SELECT date('now', 'localtime')", [], |row| row.get(0))?;
-        db::set_off_season(conn, on, &today)
-    })?;
+async fn set_off_season(app: AppHandle, on: bool) -> Result<(), String> {
+    let today = today(&app)?;
+    if account::ENABLED {
+        let args = json!({ "p_on": on, "p_today": today });
+        cloud::run(&app, move |online| cloud::call::<()>(online, "set_off_season", args)).await?;
+    } else {
+        with_db(&app, |conn| db::set_off_season(conn, on, &today))?;
+    }
     tasks_changed(app)
 }
 
