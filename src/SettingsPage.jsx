@@ -1,5 +1,6 @@
 import { useState } from "react";
 import BackupsCard from "./BackupsCard";
+import NameCard from "./NameCard";
 import ExportCard from "./ExportCard";
 import RemindersCard from "./RemindersCard";
 import UpdatesCard from "./UpdatesCard";
@@ -76,7 +77,7 @@ function Connected({ calendar, row }) {
   );
 }
 
-export default function SettingsPage({ calendar, update, onError }) {
+export default function SettingsPage({ calendar, update, onError, name, onName }) {
   const row = useRowMode();
 
   function body() {
@@ -98,6 +99,7 @@ export default function SettingsPage({ calendar, update, onError }) {
 
   return (
     <>
+    <NameCard name={name} onName={onName} />
     <RemindersCard onError={onError} calendarConnected={calendar.signed_in} />
     <section className="card" aria-labelledby="google-heading">
       <h2 id="google-heading">Google Calendar</h2>

@@ -708,3 +708,8 @@ li.paused .row:hover, li.paused .row:focus-within { opacity: 0.8; }
 .seasonal-check input { min-height: 0; border-radius: 5px; }
 li form.row { flex-wrap: wrap; }
 .row > .repeat-until { flex: none; min-width: auto; }
+
+/* Your name, in Settings, and the nudge to add it on the Dashboard. */
+.name-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.name-form input { flex: 0 1 320px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.heading .add-name { align-self: flex-start; padding: 2px 0; min-height: 0; text-decoration: underline; text-underline-offset: 3px; }

@@ -26,7 +26,6 @@ import {
 } from "./icons";
 import "./App.css";
 
-const OWNER_NAME = "Red";
 const VIEWS = ["Dashboard", "My tasks", "Calendar", "Projects", "Notes", "Hours"];
 const ICONS = {
   Dashboard: DashboardIcon, "My tasks": TasksIcon, Calendar: CalendarIcon, Projects: ProjectsIcon, Notes: NotesIcon,
@@ -78,6 +77,7 @@ export default function App() {
   const [notes, setNotes] = useState([]);
   // Off season pauses the daily tasks marked for it.
   const [offSeason, setOffSeason] = useState(false);
+  const [name, setName] = useState(null);
   // Finished tasks per day, this week and last.
   const [counts, setCounts] = useState([]);
   // The checklist steps of every task.
@@ -124,15 +124,17 @@ export default function App() {
 
   async function refresh() {
     const start = weekStart(toDay(new Date()));
-    const [nextTasks, nextProjects, nextNotes, nextCounts, nextSteps, nextOffSeason] = await Promise.all([
+    const [nextTasks, nextProjects, nextNotes, nextCounts, nextSteps, nextOffSeason, nextName] = await Promise.all([
       invoke("list_tasks"),
       invoke("list_projects"),
       invoke("list_notes"),
       invoke("completed_per_day", { from: addDays(start, -7), to: addDays(start, 6) }),
       invoke("list_steps"),
       invoke("off_season"),
+      invoke("your_name"),
     ]);
     setOffSeason(nextOffSeason);
+    setName(nextName);
     setSteps(nextSteps);
     setCounts(nextCounts);
     setTasks(nextTasks);
@@ -365,7 +367,7 @@ export default function App() {
           onOpenCycle={(id) => { setHoursCycle(id); setHoursTab("Cycle"); }} />
       );
     }
-    if (view === "Settings") return <SettingsPage calendar={calendar} update={update} onError={setError} />;
+    if (view === "Settings") return <SettingsPage calendar={calendar} update={update} onError={setError} name={name ?? ""} onName={setName} />;
     if (view === "Calendar") {
       return (
         <CalendarPage
@@ -461,7 +463,10 @@ export default function App() {
             <div className="muted">
               {now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
             </div>
-            <h1>{found ? "Search" : project ? project.name : view === "Dashboard" ? `${greeting(now)}, ${OWNER_NAME}` : view}</h1>
+            <h1>{found ? "Search" : project ? project.name : view === "Dashboard" ? `${greeting(now)}${name ? `, ${name}` : ""}` : view}</h1>
+            {!found && !project && view === "Dashboard" && name === "" && (
+              <button className="quiet add-name" onClick={() => go("Settings")}>Add your name</button>
+            )}
             <div className="muted">{subtitle()}</div>
           </div>
           <div className="search-box">

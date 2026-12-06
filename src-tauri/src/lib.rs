@@ -473,6 +473,18 @@ fn off_season(app: AppHandle) -> Result<bool, String> {
     with_db(&app, db::off_season)
 }
 
+/// The name the Dashboard greets you by, or "" when none is set.
+#[tauri::command]
+fn your_name(app: AppHandle) -> Result<String, String> {
+    with_db(&app, db::your_name)
+}
+
+/// Saves the name to greet you by and returns it as saved.
+#[tauri::command]
+fn set_your_name(app: AppHandle, name: String) -> Result<String, String> {
+    with_db(&app, |conn| db::set_your_name(conn, &name))?
+}
+
 /// Turns off season on or off, and tells every window.
 #[tauri::command]
 fn set_off_season(app: AppHandle, on: bool) -> Result<(), String> {
@@ -624,6 +636,8 @@ pub fn run() {
             hours_store::delete_pay_issue,
             off_season,
             set_off_season,
+            your_name,
+            set_your_name,
             task_types::list_task_types,
             task_types::add_task_type,
             task_types::rename_task_type,

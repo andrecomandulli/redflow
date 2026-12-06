@@ -30,6 +30,9 @@ pub struct Task {
 
 /// The setting that is "1" while off season is on.
 pub const OFF_SEASON_KEY: &str = "off_season";
+/// The name the Dashboard greets you by.
+pub const NAME_KEY: &str = "your_name";
+pub const NAME_MAX: usize = 40;
 
 /// SQL that is true for a task of `tasks` that off season pauses right now.
 pub const PAUSED: &str = "(tasks.seasonal = 1 AND EXISTS (SELECT 1 FROM settings WHERE key = 'off_season' AND value = '1'))";
@@ -388,6 +391,20 @@ fn next_due(conn: &Connection, repeat: &str, due: &str, day: i64, today: &str) -
 /// and haven't reached their end date: each one leaves a finished copy for that day (so the weekly
 /// counts keep it) and opens again, with its checklist unticked. A weekday task that opens on a
 /// weekend stays out of sight until Monday.
+pub fn your_name(conn: &Connection) -> Result<String> {
+    Ok(settings::get(conn, NAME_KEY)?.unwrap_or_default())
+}
+
+/// Saves the name to greet you by, trimmed; an empty one is removed.
+pub fn set_your_name(conn: &Connection, name: &str) -> Result<std::result::Result<String, String>> {
+    let name = name.trim();
+    if name.chars().count() > NAME_MAX {
+        return Ok(Err(format!("Keep your name to {NAME_MAX} characters or fewer.")));
+    }
+    settings::set(conn, NAME_KEY, (!name.is_empty()).then_some(name))?;
+    Ok(Ok(name.to_string()))
+}
+
 pub fn off_season(conn: &Connection) -> Result<bool> {
     Ok(settings::get(conn, OFF_SEASON_KEY)?.as_deref() == Some("1"))
 }
@@ -603,6 +620,19 @@ mod tests {
 
     fn titles(conn: &Connection) -> Vec<String> {
         list(conn).unwrap().into_iter().map(|t| t.title).collect()
+    }
+
+    #[test]
+    fn your_name_is_trimmed_checked_and_cleared() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate(&conn).unwrap();
+        assert_eq!(your_name(&conn).unwrap(), "");
+        assert_eq!(set_your_name(&conn, "  Sam  ").unwrap(), Ok("Sam".to_string()));
+        assert_eq!(your_name(&conn).unwrap(), "Sam");
+        assert!(set_your_name(&conn, &"x".repeat(41)).unwrap().is_err());
+        assert_eq!(your_name(&conn).unwrap(), "Sam");
+        set_your_name(&conn, "   ").unwrap().unwrap();
+        assert_eq!(your_name(&conn).unwrap(), "");
     }
 
     #[test]
