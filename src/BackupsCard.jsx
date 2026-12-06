@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ConfirmDelete, useRowMode } from "./rows";
 
-const KINDS = { daily: "Daily", manual: "Made by you", "before-restore": "Before a restore" };
+const KINDS = { daily: "Daily", manual: "Made by you", "before-restore": "Before a restore", "before-move": "Before moving online" };
 
 /** "2026-12-04" or "2026-12-04T15:30:05" as words. */
 function when(made) {

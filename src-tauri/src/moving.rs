@@ -186,7 +186,7 @@ pub async fn move_data_online(app: AppHandle) -> Result<Moved, String> {
         return Err("This version of Redflow doesn't keep data online yet.".into());
     }
     let (backup, data, here) = local(&app, |conn| {
-        let backup = backup::make(conn, &app.state::<Backups>().0, "manual")?;
+        let backup = backup::make(conn, &app.state::<Backups>().0, "before-move")?;
         Ok((backup, gather(conn)?, summary(conn)?))
     })?;
     let (new_ids, online) = cloud::run(&app, move |online: &Account| {

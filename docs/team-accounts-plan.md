@@ -79,7 +79,14 @@ Switch-over day, after 2e:
 
 ### 2e. Backups after the move
 
-The free Supabase plan has no backups of its own, so Redflow keeps making them. Each one is an export of the person's own data, saved to their backup folder and Google Drive, and can be restored from.
+The free Supabase plan has no backups of its own, so Redflow keeps making them. Built on 2026-12-06:
+
+1. Once a day, and with **Back up now**, Redflow saves the person's online data as a file laid out exactly like today's backups. The 14 daily copies, the second folder and Google Drive work as before.
+2. Each backup is stamped with whose data it is. Restoring someone else's backup is refused.
+3. Restoring first backs up what is online now, then replaces it all in one go: if anything fails, nothing changes. A running shift timer is left alone, and sticky windows stay with their notes.
+4. The backup made just before the move ("Before moving online") is never cleared out.
+
+Checked with database tests and a run in the test copy (back up, change, restore, someone else's backup refused).
 
 ## What changes for Red day to day
 

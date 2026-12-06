@@ -1,5 +1,7 @@
 //! Copies of the database in a `backups` folder next to it: one a day, kept for
-//! KEEP_DAILY days, plus copies made with "Back up now" and before a restore.
+//! KEEP_DAILY days, plus copies made with "Back up now", before a restore, and before the
+//! data moved online (kept for good). Once data is online, the copies are made from it
+//! (see online_backup.rs) and look exactly like these.
 
 use rusqlite::backup::Progress;
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
@@ -10,14 +12,19 @@ use std::path::{Path, PathBuf};
 const KEEP_DAILY: usize = 14;
 const KEEP_MANUAL: usize = 10;
 const KEEP_BEFORE_RESTORE: usize = 5;
-const KINDS: [(&str, usize); 3] =
-    [("daily", KEEP_DAILY), ("manual", KEEP_MANUAL), ("before-restore", KEEP_BEFORE_RESTORE)];
+const KINDS: [(&str, usize); 4] = [
+    ("daily", KEEP_DAILY),
+    ("manual", KEEP_MANUAL),
+    ("before-restore", KEEP_BEFORE_RESTORE),
+    // The starting point from before the move online is never cleared out.
+    ("before-move", usize::MAX),
+];
 
 #[derive(Debug, Serialize)]
 pub struct Backup {
     /// The file name, which is also how the screen names a backup to restore.
     pub name: String,
-    /// "daily", "manual" or "before-restore".
+    /// "daily", "manual", "before-restore" or "before-move".
     pub kind: String,
     /// When it was made, in local time: YYYY-MM-DDTHH:MM:SS, or a day for daily copies.
     pub made: String,
@@ -116,6 +123,11 @@ fn now(conn: &Connection, format: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
+/// True when today's daily copy is already there.
+pub fn made_today(conn: &Connection, dir: &Path) -> Result<bool, String> {
+    Ok(dir.join(format!("daily-{}.db", now(conn, "%Y-%m-%d")?)).exists())
+}
+
 /// Copies the database to the folder. Returns the new file's name, or None when a
 /// daily copy for today already exists.
 pub fn make(conn: &Connection, dir: &Path, kind: &str) -> Result<Option<String>, String> {
@@ -137,30 +149,43 @@ pub fn make(conn: &Connection, dir: &Path, kind: &str) -> Result<Option<String>,
 /// Replaces the open database with a backup, after saving the current data as a
 /// "before-restore" copy. The backup is checked first, so a broken file changes nothing.
 pub fn restore(conn: &mut Connection, dir: &Path, name: &str) -> Result<(), String> {
-    if parse(name).is_none() || !dir.join(name).is_file() {
-        return Err("That backup no longer exists.".into());
-    }
-    let path = dir.join(name);
-    {
-        let copy = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .map_err(|e| e.to_string())?;
-        let ok: String = copy.query_row("PRAGMA integrity_check", [], |row| row.get(0)).map_err(|e| e.to_string())?;
-        let has_tasks: bool = copy
-            .query_row("SELECT count(*) > 0 FROM sqlite_master WHERE name = 'tasks'", [], |row| row.get(0))
-            .map_err(|e| e.to_string())?;
-        if ok != "ok" || !has_tasks {
-            return Err("That backup is damaged, so nothing was changed.".into());
-        }
-        let theirs: i64 = copy.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|e| e.to_string())?;
-        let ours: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|e| e.to_string())?;
-        if theirs > ours {
-            return Err("That backup comes from a newer version of Redflow.".into());
-        }
-    }
+    let path = checked(conn, dir, name)?;
     make(conn, dir, "before-restore")?;
     conn.restore(MAIN_DB, &path, None::<fn(Progress)>).map_err(|e| e.to_string())?;
     // An older backup is brought up to date.
     crate::db::migrate(conn).map_err(|e| e.to_string())
+}
+
+/// The backup's path, once it is known to be whole and readable by this version of Redflow.
+fn checked(conn: &Connection, dir: &Path, name: &str) -> Result<PathBuf, String> {
+    if parse(name).is_none() || !dir.join(name).is_file() {
+        return Err("That backup no longer exists.".into());
+    }
+    let path = dir.join(name);
+    let copy = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
+    let ok: String = copy.query_row("PRAGMA integrity_check", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    let has_tasks: bool = copy
+        .query_row("SELECT count(*) > 0 FROM sqlite_master WHERE name = 'tasks'", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if ok != "ok" || !has_tasks {
+        return Err("That backup is damaged, so nothing was changed.".into());
+    }
+    let theirs: i64 = copy.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    let ours: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    if theirs > ours {
+        return Err("That backup comes from a newer version of Redflow.".into());
+    }
+    Ok(path)
+}
+
+/// A backup read into memory and brought up to date, without touching the open database
+/// (`conn` only says which version of Redflow this is).
+pub fn open(conn: &Connection, dir: &Path, name: &str) -> Result<Connection, String> {
+    let path = checked(conn, dir, name)?;
+    let mut copy = Connection::open_in_memory().map_err(|e| e.to_string())?;
+    copy.restore(MAIN_DB, &path, None::<fn(Progress)>).map_err(|e| e.to_string())?;
+    crate::db::migrate(&copy).map_err(|e| e.to_string())?;
+    Ok(copy)
 }
 
 #[cfg(test)]
@@ -187,6 +212,7 @@ mod tests {
         assert_eq!(parse("daily-2026-12-04.db"), Some(("daily", "2026-12-04".into())));
         assert_eq!(parse("manual-2026-12-04-153005.db"), Some(("manual", "2026-12-04T15:30:05".into())));
         assert_eq!(parse("before-restore-2026-12-04-153005.db"), Some(("before-restore", "2026-12-04T15:30:05".into())));
+        assert_eq!(parse("before-move-2026-12-04-153005.db"), Some(("before-move", "2026-12-04T15:30:05".into())));
         for other in ["daily-2026-12-04.db.partial", "tasks.db", "daily-2026-12-04-153005.db", "manual-2026-12-04.db",
                       "daily-../x.db", "daily-2026-1a-04.db", "manual-2026-12-04-15300x.db"] {
             assert_eq!(parse(other), None, "{other}");
@@ -202,12 +228,17 @@ mod tests {
             fs::write(dir.join(format!("daily-2020-01-{day:02}.db")), "").unwrap();
         }
         fs::write(dir.join("notes.txt"), "keep").unwrap();
+        fs::write(dir.join("before-move-2019-01-01-090000.db"), "").unwrap();
+        assert!(!made_today(&conn, &dir).unwrap());
         assert!(make(&conn, &dir, "daily").unwrap().is_some());
+        assert!(made_today(&conn, &dir).unwrap());
         assert!(make(&conn, &dir, "daily").unwrap().is_none());
         let backups = list(&dir).unwrap();
-        assert_eq!(backups.len(), KEEP_DAILY);
+        // The copy from before the move online is never cleared out, however old.
+        assert_eq!(backups.len(), KEEP_DAILY + 1);
         assert!(backups[0].bytes > 0);
-        assert_eq!(backups.last().unwrap().name, "daily-2020-01-08.db");
+        assert_eq!(backups.last().unwrap().name, "before-move-2019-01-01-090000.db");
+        assert_eq!(backups[backups.len() - 2].name, "daily-2020-01-08.db");
         assert!(dir.join("notes.txt").exists());
         fs::remove_dir_all(&dir).unwrap();
     }

@@ -11,6 +11,7 @@ mod google_commands;
 mod hours;
 mod hours_store;
 mod moving;
+mod online_backup;
 mod notes;
 mod quick_add;
 mod reminders;
@@ -386,8 +387,13 @@ fn list_backups(backups: State<Backups>) -> Result<Vec<backup::Backup>, String> 
 }
 
 #[tauri::command]
-fn back_up_now(app: AppHandle) -> Result<(), String> {
-    with_db(&app, |conn| Ok(backup::make(conn, &app.state::<Backups>().0, "manual")))??;
+async fn back_up_now(app: AppHandle) -> Result<(), String> {
+    let dir = app.state::<Backups>().0.clone();
+    if account::ENABLED {
+        cloud::run(&app, move |online| online_backup::make(online, &dir, "manual")).await?;
+    } else {
+        local(&app, |conn| backup::make(conn, &dir, "manual"))?;
+    }
     copy_to_extra_folder(&app);
     Ok(())
 }
@@ -465,7 +471,15 @@ fn open_extra_backup_folder(app: AppHandle) -> Result<(), String> {
 
 /// Restores a backup, then restarts so every window shows the restored data.
 #[tauri::command]
-fn restore_backup(app: AppHandle, name: String) -> Result<(), String> {
+async fn restore_backup(app: AppHandle, name: String) -> Result<(), String> {
+    if account::ENABLED {
+        let dir = app.state::<Backups>().0.clone();
+        let wanted = local(&app, |conn| online_backup::read(&backup::open(conn, &dir, &name)?))?;
+        let same_notes = wanted.owner.is_some();
+        let new_ids = cloud::run(&app, move |online| online_backup::restore(online, &dir, wanted)).await?;
+        local(&app, |conn| online_backup::follow_windows(conn, &new_ids, same_notes))?;
+        app.restart()
+    }
     {
         let db = app.state::<Db>();
         let mut conn = db.0.lock().map_err(|e| e.to_string())?;
@@ -484,8 +498,16 @@ fn open_backups_folder(app: AppHandle) -> Result<(), String> {
 /// Makes today's daily copy now, and checks again every hour while the app runs.
 fn keep_daily_backups(app: AppHandle) {
     std::thread::spawn(move || loop {
-        let made = with_db(&app, |conn| Ok(backup::make(conn, &app.state::<Backups>().0, "daily")));
-        if let Err(e) | Ok(Err(e)) = made {
+        let dir = app.state::<Backups>().0.clone();
+        let made = if account::ENABLED {
+            // Once a day from the online data; nothing is fetched when today's copy is there.
+            local(&app, |conn| backup::made_today(conn, &dir)).and_then(|done| {
+                if done { Ok(None) } else { online_backup::make(&app.state::<account::Account>(), &dir, "daily") }
+            })
+        } else {
+            local(&app, |conn| backup::make(conn, &dir, "daily"))
+        };
+        if let Err(e) = made {
             eprintln!("Daily backup failed: {e}");
         }
         // Also catches up after the second folder was away, such as a drive that was unplugged.
