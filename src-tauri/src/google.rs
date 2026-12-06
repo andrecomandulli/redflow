@@ -104,7 +104,7 @@ fn api_url(parts: &[&str], query: &[(&str, &str)]) -> Result<Url, String> {
     Ok(url)
 }
 
-fn random() -> Result<String, String> {
+pub(crate) fn random() -> Result<String, String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
@@ -246,7 +246,7 @@ impl Google {
             }
             match sign_in.listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(result) = answer_browser(stream, &sign_in.state) {
+                    if let Some(result) = answer_browser(stream, |line| read_redirect(line, &sign_in.state)) {
                         return result;
                     }
                 }
@@ -430,9 +430,13 @@ impl Google {
     }
 }
 
-/// Answers one browser request. Returns nothing for requests that are not Google's
-/// answer to this sign-in, such as the browser asking for an icon.
-fn answer_browser(stream: TcpStream, state: &str) -> Option<Result<String, String>> {
+/// Answers one browser request. `read` finds the sign-in code in the request's first line,
+/// and returns nothing for requests that are not the answer to this sign-in, such as the
+/// browser asking for an icon.
+pub(crate) fn answer_browser(
+    stream: TcpStream,
+    read: impl Fn(&str) -> Option<Result<String, String>>,
+) -> Option<Result<String, String>> {
     stream.set_nonblocking(false).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut reader = BufReader::new((&stream).take(16 * 1024));
@@ -443,7 +447,7 @@ fn answer_browser(stream: TcpStream, state: &str) -> Option<Result<String, Strin
     while reader.read_line(&mut header).is_ok_and(|length| length > 2) {
         header.clear();
     }
-    let result = read_redirect(&line, state);
+    let result = read(&line);
     let (status, text) = match &result {
         Some(Ok(_)) => ("200 OK", "Almost done. Return to Redflow to see if it connected."),
         Some(Err(_)) => ("200 OK", "Sign-in stopped. Return to Redflow."),

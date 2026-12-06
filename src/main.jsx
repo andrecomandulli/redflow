@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import App from "./App";
+import AccountGate from "./AccountGate";
 import QuickAdd from "./QuickAdd";
 import StickyNote from "./StickyNote";
 
@@ -11,6 +12,6 @@ const sticky = label.match(/^note-(\d+)$/);
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    {sticky ? <StickyNote noteId={Number(sticky[1])} /> : label === "quick-add" ? <QuickAdd /> : <App />}
+    {sticky ? <StickyNote noteId={Number(sticky[1])} /> : label === "quick-add" ? <QuickAdd /> : <AccountGate><App /></AccountGate>}
   </React.StrictMode>,
 );

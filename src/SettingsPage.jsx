@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AccountCard from "./AccountCard";
 import BackupsCard from "./BackupsCard";
 import NameCard from "./NameCard";
 import ExportCard from "./ExportCard";
@@ -99,6 +100,7 @@ export default function SettingsPage({ calendar, update, onError, name, onName }
 
   return (
     <>
+    <AccountCard />
     <NameCard name={name} onName={onName} />
     <RemindersCard onError={onError} calendarConnected={calendar.signed_in} />
     <section className="card" aria-labelledby="google-heading">

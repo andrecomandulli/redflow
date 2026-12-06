@@ -1,3 +1,4 @@
+mod account;
 mod backup;
 mod calendar;
 mod db;
@@ -547,6 +548,7 @@ pub fn run() {
             app.manage(exchange::Rates::default());
             updates::keep_checking(app.handle().clone());
             app.manage(google::Google::new(&app.config().identifier));
+            app.manage(account::Account::new(&app.config().identifier));
             tray::create(app)?;
             quick_add::create(app)?;
             sticky::restore(app.handle());
@@ -638,6 +640,13 @@ pub fn run() {
             set_off_season,
             your_name,
             set_your_name,
+            account::account_status,
+            account::account_start_sign_in,
+            account::account_finish_sign_in,
+            account::account_cancel_sign_in,
+            account::account_join,
+            account::account_sign_out,
+            account::account_test_sign_in,
             task_types::list_task_types,
             task_types::add_task_type,
             task_types::rename_task_type,
