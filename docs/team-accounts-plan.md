@@ -70,7 +70,7 @@ Red keeps using Redflow every day, so the copy happens on the day of the switch,
 
 Built and rehearsed on 2026-12-06 with a copy of Red's data in the test project (all twelve numbers matched; the copy was deleted afterwards).
 
-Switch-over day, after 2e:
+Switch-over day (step by step in docs/switch-over-day.md):
 
 1. Red turns on Google sign-in for the real project, as for the test one.
 2. Claude applies the database steps in `supabase/migrations` to the real project and sets a starting sign-up code (Red changes it later in the Admin section).
