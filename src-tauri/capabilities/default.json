@@ -18,6 +18,12 @@
         },
         {
           "url": "https://calendar.google.com/*"
+        },
+        {
+          "url": "https://nsmgvmvshavsulfbgtre.supabase.co/auth/v1/authorize*"
+        },
+        {
+          "url": "https://cjrbtaixryzlomztxfwf.supabase.co/auth/v1/authorize*"
         }
       ]
     }
