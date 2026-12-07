@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import AdminCard from "./AdminCard";
 
-/** Who is signed in, with Sign out. Hidden in builds without accounts. */
+/** Who is signed in, with Sign out, and the Admin section for the admin. Hidden in builds without accounts. */
 export default function AccountCard() {
   const [status, setStatus] = useState(null);
 
@@ -16,6 +17,7 @@ export default function AccountCard() {
 
   if (!status?.enabled || !status.signedIn) return null;
   return (
+    <>
     <section className="card" aria-labelledby="account-heading">
       <h2 id="account-heading">Account</h2>
       <div className="calendar-bar">
@@ -23,5 +25,7 @@ export default function AccountCard() {
         <button className="secondary" onClick={signOut}>Sign out</button>
       </div>
     </section>
+    {status.isAdmin && <AdminCard />}
+    </>
   );
 }

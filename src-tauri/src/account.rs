@@ -392,6 +392,34 @@ impl Account {
             _ => Err("Redflow online sent an answer it doesn't understand. Try again.".into()),
         }
     }
+
+    // --- Admin ---
+    // The database checks that the caller is the admin; these only pass its answer on.
+
+    fn admin_call(&self, step: &str, body: Value) -> Result<Value, String> {
+        let (status, answer) = self.rest("POST", &format!("rpc/{step}"), Some(&body))?;
+        if status == 200 || status == 204 {
+            return Ok(answer);
+        }
+        // The database's own messages ("Only the admin can do this.") are written for people.
+        Err(reason(&answer))
+    }
+
+    /// Everyone who has joined: user_id, name, email, joined_at, removed_at, is_admin.
+    pub fn admin_members(&self) -> Result<Value, String> {
+        self.admin_call("admin_members", json!({}))
+    }
+
+    pub fn admin_set_removed(&self, person: &str, removed: bool) -> Result<(), String> {
+        self.admin_call("admin_set_removed", json!({ "person": person, "removed": removed })).map(|_| ())
+    }
+
+    pub fn admin_set_signup_code(&self, code: &str) -> Result<(), String> {
+        if code.trim().chars().count() < 12 {
+            return Err("Make the code at least 12 characters, so it is hard to guess.".into());
+        }
+        self.admin_call("admin_set_signup_code", json!({ "code": code.trim() })).map(|_| ())
+    }
 }
 
 /// Finds the sign-in code in the first line of a browser request, if it is for this sign-in.
@@ -458,6 +486,21 @@ pub async fn account_join(app: AppHandle, code: String, name: String) -> Result<
 #[tauri::command]
 pub async fn account_sign_out(app: AppHandle) -> Result<(), String> {
     in_background(app, |account| account.sign_out()).await
+}
+
+#[tauri::command]
+pub async fn admin_members(app: AppHandle) -> Result<Value, String> {
+    in_background(app, |account| account.admin_members()).await
+}
+
+#[tauri::command]
+pub async fn admin_set_removed(app: AppHandle, person: String, removed: bool) -> Result<(), String> {
+    in_background(app, move |account| account.admin_set_removed(&person, removed)).await
+}
+
+#[tauri::command]
+pub async fn admin_set_signup_code(app: AppHandle, code: String) -> Result<(), String> {
+    in_background(app, move |account| account.admin_set_signup_code(&code)).await
 }
 
 /// Development builds only: released builds refuse it.

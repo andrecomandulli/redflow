@@ -10,6 +10,7 @@ import NotesScreen from "./NotesScreen";
 import HoursScreen from "./HoursScreen";
 import { KindsScreen, PayIssuesScreen, RateChangesScreen } from "./HoursLists";
 import SettingsScreen from "./SettingsScreen";
+import AdminScreen from "./AdminScreen";
 import { AddSheet, TaskSheet } from "./TaskSheets";
 import ShiftEnded from "./ShiftEnded";
 import { scheduleReminders } from "./reminders";
@@ -147,6 +148,7 @@ export default function PhoneApp() {
       case "hours": return <HoursScreen hours={hours} today={today} screen={screen} open={open} replace={replace} onBack={back} />;
       case "rate-changes": return <RateChangesScreen hours={hours} screen={screen} open={open} onBack={back} />;
       case "pay-issues": return <PayIssuesScreen hours={hours} screen={screen} open={open} onBack={back} />;
+      case "admin": return <AdminScreen onBack={back} />;
       case "kinds": return <KindsScreen hours={hours} screen={screen} open={open} onBack={back} />;
       case "settings":
         return (

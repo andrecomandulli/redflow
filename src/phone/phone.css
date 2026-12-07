@@ -137,7 +137,8 @@ body:has(.phone) { background: #1b1c20; }
 .ph-date { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--muted); font-size: 15px; }
 .ph-date input { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--ph-bg); color: var(--text); }
 .ph-date.picked input { border-color: var(--ph-rose); }
-.ph-inline { display: flex; gap: 8px; }
+.ph-inline { display: flex; flex-wrap: nowrap; gap: 8px; }
+.ph-inline .ph-input { flex: 1; min-width: 0; width: auto; }
 .ph-inline .ph-button { flex: none; min-height: 52px; }
 .ph-setting { display: grid; gap: 6px; }
 .ph-search { min-height: 48px; }
@@ -207,5 +208,7 @@ body:has(.phone) { background: #1b1c20; }
 .ph-entries li.ph-entry { min-height: 60px; }
 .ph-entry.quiet { opacity: 0.55; }
 .ph-entry-side { display: grid; justify-items: end; gap: 2px; }
+.ph-entries li.ph-admin-member { flex-direction: column; align-items: stretch; gap: 0; }
+.ph-admin-member .ph-confirm { margin-bottom: 12px; }
 .ph-badge.bad { color: var(--danger); }
 .ph-badge.wait { color: var(--warning); }

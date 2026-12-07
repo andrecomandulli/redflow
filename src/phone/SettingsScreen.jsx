@@ -136,6 +136,9 @@ export default function SettingsScreen({ name, onName, offSeason, onOffSeason, h
 
       <section className="ph-links" aria-label="More settings">
         <button className="ph-list-button" onClick={() => onOpen("kinds")}><span>Shift LOBs</span><span className="ph-muted">›</span></button>
+        {signedIn && account.isAdmin && (
+          <button className="ph-list-button" onClick={() => onOpen("admin")}><span>Admin</span><span className="ph-muted">›</span></button>
+        )}
       </section>
 
       {version && <UpdatesTile update={update} version={version} />}
