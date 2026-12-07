@@ -142,6 +142,23 @@ export default function App() {
     }
   }, [today]);
 
+  // Changes made on the phone show up when Redflow's window comes back to the front.
+  useEffect(() => {
+    let last = Date.now();
+    const onBack = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 10_000) return;
+      last = Date.now();
+      refresh().catch(() => {});
+      hours.refresh().catch(() => {});
+    };
+    window.addEventListener("focus", onBack);
+    document.addEventListener("visibilitychange", onBack);
+    return () => {
+      window.removeEventListener("focus", onBack);
+      document.removeEventListener("visibilitychange", onBack);
+    };
+  }, []);
+
   // Stopping a shift from the tray opens its review on the Hours page.
   useEffect(() => {
     const stop = listen("timer-changed", (event) => event.payload && setView("Hours"));
