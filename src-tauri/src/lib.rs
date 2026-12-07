@@ -8,6 +8,7 @@ mod cloud;
 mod db;
 mod drive;
 mod exchange;
+mod expander;
 mod export;
 mod google;
 mod google_commands;
@@ -34,6 +35,8 @@ mod task_types;
 mod templates;
 #[cfg(desktop)]
 mod tray;
+#[cfg(windows)]
+mod typing;
 #[cfg(mobile)]
 use phone::tray;
 #[cfg(desktop)]
@@ -891,6 +894,8 @@ pub fn run() {
             }
             tray::create(app)?;
             quick_add::create(app)?;
+            #[cfg(windows)]
+            templates::ready::start(app.handle().clone());
             sticky::restore(app.handle());
             Ok(())
         })

@@ -2,7 +2,7 @@
 //! They live online, private to each person (supabase/migrations/20261211000001_templates.sql);
 //! the local tables here are the layout of snapshots and backups. This file holds the rules
 //! for keywords and names, reading and writing template files, and the commands the
-//! Templates page calls. Typing a keyword in other apps comes with part 2.
+//! Templates page calls. Typing a keyword in other apps is in expander.rs and typing.rs.
 
 use crate::cloud;
 use rusqlite::{Connection, Result as Sql};
@@ -40,7 +40,7 @@ pub const TABLES: &str = "
 
 // --- Reading ---------------------------------------------------------------------------
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct Group {
     pub id: i64,
     pub name: String,
@@ -48,7 +48,7 @@ pub struct Group {
     pub count: i64,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct Template {
     pub id: i64,
     pub group_id: Option<i64>,
@@ -60,7 +60,7 @@ pub struct Template {
     pub enabled: bool,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct Library {
     pub groups: Vec<Group>,
     pub templates: Vec<Template>,
@@ -189,7 +189,7 @@ pub struct Row {
     pub group: Option<String>,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct FileContents {
     pub rows: Vec<Row>,
     /// Lines left out, and why.
@@ -404,9 +404,75 @@ pub fn to_json(library: &Library, templates: &[&Template]) -> String {
 
 // --- Commands --------------------------------------------------------------------------
 
-/// Tells every window, so the Templates page (and later the typing watcher) load them again.
+/// Tells every window, so the Templates page loads them again, and gives the typing watcher
+/// the new list.
 fn changed(app: &AppHandle) {
     let _ = app.emit("templates-changed", ());
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        std::thread::spawn(move || ready::refresh(&app));
+    }
+}
+
+/// Keeps the typing watcher's templates ready on this PC: loaded at start, after each change
+/// and every few minutes (for changes made on another PC), with a copy in the app's folder so
+/// templates work at once, and offline. The copy is removed when the person signs out.
+#[cfg(windows)]
+pub mod ready {
+    use super::{Library, load};
+    use crate::expander::Entry;
+    use std::path::PathBuf;
+    use std::time::Duration;
+    use tauri::{AppHandle, Manager};
+
+    const EVERY: Duration = Duration::from_secs(5 * 60);
+
+    fn copy_path(app: &AppHandle) -> Option<PathBuf> {
+        app.path().app_data_dir().ok().map(|dir| dir.join("templates-copy.json"))
+    }
+
+    pub fn entries(library: &Library) -> Vec<Entry> {
+        library
+            .templates
+            .iter()
+            .map(|t| Entry {
+                keyword: t.keyword.clone(),
+                body: t.body.clone(),
+                html: t.html.clone(),
+                loose: t.loose,
+                enabled: t.enabled,
+            })
+            .collect()
+    }
+
+    pub fn start(app: AppHandle) {
+        if let Some(saved) = copy_path(&app).and_then(|p| std::fs::read_to_string(p).ok()) {
+            if let Ok(library) = serde_json::from_str::<Library>(&saved) {
+                crate::typing::set_entries(entries(&library));
+            }
+        }
+        crate::typing::start();
+        std::thread::spawn(move || loop {
+            refresh(&app);
+            std::thread::sleep(EVERY);
+        });
+    }
+
+    pub fn refresh(app: &AppHandle) {
+        let Ok(library) = load(&app.state::<crate::account::Account>()) else { return };
+        crate::typing::set_entries(entries(&library));
+        if let (Some(path), Ok(text)) = (copy_path(app), serde_json::to_string(&library)) {
+            let _ = std::fs::write(path, text);
+        }
+    }
+
+    pub fn forget(app: &AppHandle) {
+        crate::typing::set_entries(Vec::new());
+        if let Some(path) = copy_path(app) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn sql_error(e: rusqlite::Error) -> String {

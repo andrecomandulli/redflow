@@ -485,6 +485,8 @@ pub async fn account_join(app: AppHandle, code: String, name: String) -> Result<
 
 #[tauri::command]
 pub async fn account_sign_out(app: AppHandle) -> Result<(), String> {
+    #[cfg(windows)]
+    crate::templates::ready::forget(&app);
     in_background(app, |account| account.sign_out()).await
 }
 
