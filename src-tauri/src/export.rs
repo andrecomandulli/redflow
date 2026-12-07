@@ -8,7 +8,6 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
-use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 /// One CSV field. Quotes when needed, and stops a spreadsheet from treating text that
@@ -205,10 +204,10 @@ pub async fn export_everything(app: AppHandle, to_google_drive: bool) -> std::re
         let into = if to_google_drive {
             drive::folder().ok_or("Google Drive for desktop isn't running, or its folder can't be found.")?.join("Redflow exports")
         } else {
-            let Some(picked) = app.dialog().file().set_title("Choose where to save the export").blocking_pick_folder() else {
+            let Some(picked) = crate::pick_folder(&app, "Choose where to save the export")? else {
                 return Ok(None);
             };
-            picked.into_path().map_err(|e| e.to_string())?
+            picked
         };
         let folder = if crate::account::ENABLED {
             let copy = crate::cloud::snapshot(&tauri::Manager::state::<crate::account::Account>(&app), &crate::cloud::ALL)?;

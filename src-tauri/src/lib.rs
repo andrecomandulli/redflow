@@ -1,3 +1,6 @@
+// The sticky-window and tray helpers are PC-only, so a phone build leaves them unused.
+#![cfg_attr(mobile, allow(dead_code))]
+
 mod account;
 mod backup;
 mod calendar;
@@ -13,14 +16,29 @@ mod hours_store;
 mod moving;
 mod online_backup;
 mod notes;
+#[cfg(mobile)]
+mod phone;
+#[cfg(desktop)]
 mod quick_add;
+#[cfg(mobile)]
+use phone::quick_add;
 mod reminders;
+mod secrets;
 mod settings;
 mod shift_timer;
+#[cfg(desktop)]
 mod sticky;
+#[cfg(mobile)]
+use phone::sticky;
 mod task_types;
+#[cfg(desktop)]
 mod tray;
+#[cfg(mobile)]
+use phone::tray;
+#[cfg(desktop)]
 mod updates;
+#[cfg(mobile)]
+use phone::updates;
 
 use db::TaskDetails;
 use notes::{Note, NoteDetails};
@@ -30,7 +48,6 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -432,14 +449,28 @@ fn extra_backup_status(app: AppHandle) -> Result<ExtraCopies, String> {
     Ok(if status.folder == folder { status } else { extra_status_for(folder) })
 }
 
+/// Asks for a folder. None when the user cancels.
+#[cfg(desktop)]
+pub(crate) fn pick_folder(app: &AppHandle, title: &str) -> Result<Option<PathBuf>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    match app.dialog().file().set_title(title).blocking_pick_folder() {
+        Some(picked) => picked.into_path().map(Some).map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
+}
+
+/// Phones have no folder picker; saving files is done on the PC.
+#[cfg(mobile)]
+pub(crate) fn pick_folder(_app: &AppHandle, _title: &str) -> Result<Option<PathBuf>, String> {
+    Err(phone::PC_ONLY.into())
+}
+
 /// Asks for a folder, saves the choice and copies the backups there. None when the user cancels.
 #[tauri::command]
 async fn choose_extra_backup_folder(app: AppHandle) -> Result<Option<ExtraCopies>, String> {
-    let Some(picked) = app.dialog().file().set_title("Choose a folder for a second copy of your backups").blocking_pick_folder()
-    else {
+    let Some(picked) = pick_folder(&app, "Choose a folder for a second copy of your backups")? else {
         return Ok(None);
     };
-    let picked = picked.into_path().map_err(|e| e.to_string())?;
     let picked = picked.to_string_lossy().into_owned();
     with_db(&app, |conn| settings::set(conn, backup::EXTRA_FOLDER_KEY, Some(&picked)))?;
     Ok(Some(copy_to_extra_folder(&app)))
@@ -702,17 +733,25 @@ async fn set_sticky_on_top(app: AppHandle, id: i64, on_top: bool) -> Result<(), 
     sticky::set_on_top(&app, id, on_top)
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        // Opening the app again shows the running copy instead of starting a second one.
+    let builder = tauri::Builder::default();
+    // Opening the app again shows the running copy instead of starting a second one.
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_window(app)))
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_deep_link::init());
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            #[cfg(mobile)]
+            secrets::set_folder(dir.join("sign-ins"));
             let conn = Connection::open(dir.join("tasks.db"))?;
             db::migrate(&conn)?;
             if account::ENABLED {
@@ -721,6 +760,8 @@ pub fn run() {
             app.manage(Db(Mutex::new(conn)));
             app.manage(Backups(backup::folder(&dir)));
             app.manage(ExtraStatus(Mutex::new(ExtraCopies::default())));
+            // A phone reads the same online data, which the PC already backs up every day.
+            #[cfg(desktop)]
             keep_daily_backups(app.handle().clone());
             send_reminders(app.handle().clone());
             app.manage(updates::Pending::default());
@@ -728,6 +769,16 @@ pub fn run() {
             updates::keep_checking(app.handle().clone());
             app.manage(google::Google::new(&app.config().identifier));
             app.manage(account::Account::new(&app.config().identifier));
+            #[cfg(mobile)]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    for link in event.urls() {
+                        handle.state::<account::Account>().link_opened(link.as_str());
+                    }
+                });
+            }
             tray::create(app)?;
             quick_add::create(app)?;
             sticky::restore(app.handle());

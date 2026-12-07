@@ -6,8 +6,9 @@ use crate::{cloud, settings, task_types, with_db};
 use rusqlite::{Connection, Result};
 use serde::Serialize;
 use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(desktop)]
 use tauri::menu::MenuItem;
-use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager};
 
 const KEY: &str = "hours_timer";
 const LAST_TYPE_KEY: &str = "hours_timer_last_type";
@@ -139,8 +140,9 @@ pub fn rename_type(conn: &Connection, old: &str, new: &str) -> Result<()> {
 
 // --- Telling the windows and the tray -----------------------------------------------
 
-/// The tray's Start / Stop shift item.
-pub struct TrayItem(pub MenuItem<Wry>);
+/// The tray's Start / Stop shift item (PC only).
+#[cfg(desktop)]
+pub struct TrayItem(pub MenuItem<tauri::Wry>);
 
 /// What the shift timer reads, when kept online.
 const TIMER_TABLES: [&str; 2] = ["settings", "task_types"];
@@ -173,9 +175,12 @@ pub fn changed(app: &AppHandle, review: bool) {
 }
 
 fn show_changed(app: &AppHandle, running: bool, review: bool) {
+    #[cfg(desktop)]
     if let Some(item) = app.try_state::<TrayItem>() {
         let _ = item.0.set_text(if running { "Stop shift" } else { "Start shift" });
     }
+    #[cfg(mobile)]
+    let _ = running;
     let _ = app.emit("timer-changed", review);
 }
 
