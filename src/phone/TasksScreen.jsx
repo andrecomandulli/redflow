@@ -10,6 +10,8 @@ export function TaskItem({ task, today, steps, actions }) {
     task.due_date && task.due_date !== today ? dueLabel(task, today) : "",
     steps.length ? `${done} of ${steps.length} steps` : "",
     repeatLabel(task, today),
+    // Marked "Pause in off season": says so all year, so it's clear which tasks the switch will pause.
+    task.seasonal && !task.done ? (task.paused ? "Paused for off season" : "Pauses in off season") : "",
   ].filter(Boolean).join(" · ");
   return (
     <li className={task.done ? "ph-task done" : task.paused ? "ph-task paused" : "ph-task"}>

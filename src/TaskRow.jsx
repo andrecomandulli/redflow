@@ -78,7 +78,7 @@ export default function TaskRow({
               <span className="details">
                 {due && <span className={overdue ? "overdue" : ""}>{due}</span>}
                 {task.repeat && <span>{repeatLabel(task, today)}</span>}
-                {task.paused && !task.done && <span>Paused for off season</span>}
+                {task.seasonal && !task.done && <span>{task.paused ? "Paused for off season" : "Pauses in off season"}</span>}
                 {project && <span>{project}</span>}
               </span>
             )}
