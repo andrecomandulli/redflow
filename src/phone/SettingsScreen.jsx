@@ -156,8 +156,6 @@ export default function SettingsScreen({ name, onName, offSeason, onOffSeason, h
 
       {version && <UpdatesTile update={update} version={version} />}
 
-      <p className="ph-muted ph-small ph-hint">Backups are set in Redflow on your PC.</p>
-
       <div className="ph-foot">
         {signedIn && <button className="ph-button outline danger-text wide" onClick={signOut}>Sign out</button>}
       </div>
