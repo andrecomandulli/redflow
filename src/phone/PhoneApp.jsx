@@ -13,6 +13,8 @@ import SettingsScreen from "./SettingsScreen";
 import { AddSheet, TaskSheet } from "./TaskSheets";
 import ShiftEnded from "./ShiftEnded";
 import { scheduleReminders } from "./reminders";
+import { usePhoneUpdate } from "./usePhoneUpdate";
+import { UpdateBar } from "./Updates";
 import "./phone.css";
 
 const HOME = { name: "home" };
@@ -30,6 +32,7 @@ export default function PhoneApp() {
   const [offSeason, setOffSeason] = useState(false);
   const [error, setError] = useState("");
   const hours = useHours(setError);
+  const update = usePhoneUpdate();
   const today = toDay(now);
 
   useEffect(() => {
@@ -147,7 +150,7 @@ export default function PhoneApp() {
       case "kinds": return <KindsScreen hours={hours} screen={screen} open={open} onBack={back} />;
       case "settings":
         return (
-          <SettingsScreen name={name ?? ""} onName={setName} offSeason={offSeason} hours={hours} onBack={back}
+          <SettingsScreen name={name ?? ""} onName={setName} offSeason={offSeason} hours={hours} update={update} onBack={back}
             onOpen={(next) => open({ name: next })} onError={setError}
             onOffSeason={() => change("set_off_season", { on: !offSeason }, "Could not change off season.")} />
         );
@@ -174,6 +177,7 @@ export default function PhoneApp() {
   return (
     <div className="phone">
       {error && <div className="ph-error" role="alert"><WarningIcon /><span>{error}</span></div>}
+      {screen.name === "home" && <UpdateBar update={update} />}
       {page()}
       {sheet()}
       <ShiftEnded hours={hours} />

@@ -14,6 +14,16 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Redflow's release key lives outside the project (%USERPROFILE%\.tauri\redflow-android.properties
+// and .jks) and is never uploaded. A phone accepts an update only when it is signed with the same key.
+val releaseSigning = Properties().apply {
+    val propFile = File(System.getenv("REDFLOW_ANDROID_SIGNING")
+        ?: "${System.getProperty("user.home")}/.tauri/redflow-android.properties")
+    if (propFile.exists()) {
+        propFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     compileSdk = 37
     namespace = "com.taskdashboard.desktop"
@@ -24,6 +34,16 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        if (releaseSigning.getProperty("storeFile") != null) {
+            create("release") {
+                storeFile = file(releaseSigning.getProperty("storeFile"))
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +59,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
             }

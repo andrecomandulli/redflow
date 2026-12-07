@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ScreenHead } from "./parts";
 import { allowNotifications, scheduleReminders } from "./reminders";
+import { UpdatesTile } from "./Updates";
 
 /** The daily reminder of today's tasks, as phone alarms that come even while Redflow is closed. */
 function Reminders({ onError }) {
@@ -79,7 +80,7 @@ function SaveField({ label, hint, initial, inputMode, maxLength, onSave }) {
   );
 }
 
-export default function SettingsScreen({ name, onName, offSeason, onOffSeason, hours, onBack, onOpen, onError }) {
+export default function SettingsScreen({ name, onName, offSeason, onOffSeason, hours, update, onBack, onOpen, onError }) {
   const [account, setAccount] = useState(null);
   const [version, setVersion] = useState("");
 
@@ -137,11 +138,12 @@ export default function SettingsScreen({ name, onName, offSeason, onOffSeason, h
         <button className="ph-list-button" onClick={() => onOpen("kinds")}><span>Shift LOBs</span><span className="ph-muted">›</span></button>
       </section>
 
+      {version && <UpdatesTile update={update} version={version} />}
+
       <p className="ph-muted ph-small ph-hint">Backups and Google Calendar are set in Redflow on your PC.</p>
 
       <div className="ph-foot">
         {signedIn && <button className="ph-button outline danger-text wide" onClick={signOut}>Sign out</button>}
-        {version && <span className="ph-muted ph-small ph-version">Redflow {version}</span>}
       </div>
     </main>
   );
