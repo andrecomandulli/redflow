@@ -5,7 +5,7 @@ import AddTask from "./AddTask";
 import CalendarPage, { TodayEvents } from "./CalendarPage";
 import HoursPage, { WeekCard } from "./HoursPage";
 import ShiftTimer from "./ShiftTimer";
-import { isEveryDay, restsToday, toDay } from "./dates";
+import { isEveryDay, isForToday, toDay } from "./dates";
 import NotesPage, { NoteList } from "./NotesPage";
 import OverduePlan from "./OverduePlan";
 import ProjectsPage, { Progress } from "./ProjectsPage";
@@ -43,15 +43,6 @@ function summaryText(total, open) {
   if (total === 0) return "Nothing planned for today. Add a task below.";
   if (open === 0) return "Everything is done for today.";
   return open === 1 ? "1 task left for today." : `${open} tasks left for today.`;
-}
-
-/** Unfinished tasks without a future date, plus whatever was finished today.
- * Weekday tasks rest at the weekend, and every-day tasks stop after their end date. */
-function isForToday(task, today) {
-  if (task.done) return task.completed_on === today;
-  // Paused for off season: not part of today.
-  if (task.paused) return false;
-  return (!task.due_date || task.due_date <= today) && !restsToday(task, today);
 }
 
 function groupTasks(tasks, today) {

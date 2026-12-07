@@ -37,8 +37,8 @@ function LinkSelect({ values, linkName, projects, tasks, onChange }) {
   );
 }
 
-/** Edits one note in the main app. A `noteId` of null starts a new note. */
-export default function NoteEditor({ noteId, projects, tasks, onSaved, onDeleted, onError }) {
+/** Edits one note in the main app. A `noteId` of null starts a new note. On a `phone` there are no sticky notes. */
+export default function NoteEditor({ noteId, projects, tasks, phone, onSaved, onDeleted, onError }) {
   const row = useRowMode();
   const { note, values, status, edit, finish, isBlank } = useNote(noteId, {
     updateCommand: "update_note",
@@ -75,7 +75,7 @@ export default function NoteEditor({ noteId, projects, tasks, onSaved, onDeleted
         <div className="row">
           <LinkSelect values={values} linkName={note?.link_name} projects={projects} tasks={tasks} onChange={edit} />
           <span className="muted note-status" role="status">{status}</span>
-          <button className="quiet" disabled={isBlank && !noteId} onClick={makeSticky}>Make sticky</button>
+          {!phone && <button className="quiet" disabled={isBlank && !noteId} onClick={makeSticky}>Make sticky</button>}
           <button ref={row.deleteButton} className="quiet" aria-label="Delete note" onClick={() => row.open("confirm")}>
             Delete
           </button>

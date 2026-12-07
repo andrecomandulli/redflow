@@ -26,6 +26,15 @@ export const isEveryDay = (task) => ["daily", "weekdays"].includes(task.repeat) 
 export const restsToday = (task, today) => isEveryDay(task)
   && ((task.repeat === "weekdays" && isWeekend(today)) || (task.repeat_until != null && task.repeat_until < today));
 
+/** Unfinished tasks without a future date, plus whatever was finished today.
+ * Weekday tasks rest at the weekend, and every-day tasks stop after their end date. */
+export function isForToday(task, today) {
+  if (task.done) return task.completed_on === today;
+  // Paused for off season: not part of today.
+  if (task.paused) return false;
+  return (!task.due_date || task.due_date <= today) && !restsToday(task, today);
+}
+
 /** "Every day", "Repeats weekly until Mar 31" and so on. Empty for a task that doesn't repeat. */
 export function repeatLabel(task, today = toDay(new Date())) {
   if (!task.repeat) return "";

@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "Phones only: the notification add-on asks whether reminders may be shown when the app opens",
+  "platforms": ["android", "iOS"],
+  "windows": ["main"],
+  "permissions": ["notification:default"]
+}

@@ -4,12 +4,15 @@
 //! Every build signs in: development builds to the test project, released builds to the
 //! real one (since 0.8.0, see docs/switch-over-day.md).
 
-use crate::google::{answer_browser, random};
+#[cfg(desktop)]
+use crate::google::answer_browser;
+use crate::google::random;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+#[cfg(desktop)]
 use std::net::TcpListener;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,12 +32,17 @@ const PROJECT: (&str, &str) =
 const PROJECT: (&str, &str) =
     ("https://cjrbtaixryzlomztxfwf.supabase.co", "sb_publishable_5_eUdW33SV13MUGTDghS7w_IvDPqt3a");
 
+/// Where the browser sends a phone's sign-in back to; it opens Redflow.
+#[cfg_attr(desktop, allow(dead_code))]
+const PHONE_RETURN: &str = "redflow://auth";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 const SIGNED_OUT: &str = "You're signed out. Sign in again.";
 const OFFLINE: &str = "Could not reach Redflow online. Check your internet connection.";
 
 struct SignIn {
     attempt: u64,
+    /// On a PC, the browser comes back to this local address. A phone uses a redflow:// link.
+    #[cfg(desktop)]
     listener: TcpListener,
     state: String,
     verifier: String,
@@ -57,6 +65,9 @@ pub struct Account {
     /// The computer's time zone, such as "America/New_York", so "today" and the day a task
     /// was finished are worked out as the person sees them.
     time_zone: Mutex<String>,
+    /// Phones only: the redflow:// link the browser came back with.
+    #[cfg(mobile)]
+    returned: Mutex<Option<String>>,
 }
 
 /// What the screen needs to know: whether to show the sign-in, the code, or the app.
@@ -110,29 +121,24 @@ impl Account {
             sign_in: Mutex::new(None),
             attempts: AtomicU64::new(0),
             time_zone: Mutex::new("UTC".into()),
+            #[cfg(mobile)]
+            returned: Mutex::new(None),
         }
     }
 
     // --- Password store ---
 
-    fn entry(&self) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(&self.service, "refresh-token").map_err(|e| e.to_string())
+    fn entry(&self) -> crate::secrets::Secret {
+        crate::secrets::Secret::new(&self.service, "refresh-token")
     }
 
     fn saved_refresh(&self) -> Result<Option<String>, String> {
-        match self.entry()?.get_password() {
-            Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(format!("Could not read the saved sign-in. {e}")),
-        }
+        self.entry().get()
     }
 
     fn forget(&self) -> Result<(), String> {
         *self.session.lock().map_err(|e| e.to_string())? = None;
-        match self.entry()?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("Could not remove the saved sign-in. {e}")),
-        }
+        self.entry().delete()
     }
 
     /// Keeps a new session: the short-lived pass in memory, the long-lived one in the store.
@@ -140,9 +146,7 @@ impl Account {
         let incomplete = || "Redflow online sent an incomplete answer. Try again.".to_string();
         let access = answer["access_token"].as_str().ok_or_else(incomplete)?;
         let refresh = answer["refresh_token"].as_str().ok_or_else(incomplete)?;
-        self.entry()?
-            .set_password(refresh)
-            .map_err(|e| format!("Could not save the sign-in. {e}"))?;
+        self.entry().set(refresh)?;
         let user = &answer["user"];
         let meta = &user["user_metadata"];
         // Renews a minute early, so it never runs out halfway through a request.
@@ -249,14 +253,23 @@ impl Account {
 
     /// Prepares a sign-in and returns the page to open in the browser.
     pub fn start_sign_in(&self) -> Result<String, String> {
-        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        #[cfg(desktop)]
+        let (listener, back) = {
+            let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+            listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+            let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+            (listener, format!("http://127.0.0.1:{port}"))
+        };
+        #[cfg(mobile)]
+        let back = {
+            *self.returned.lock().map_err(|e| e.to_string())? = None;
+            PHONE_RETURN.to_string()
+        };
         let (state, verifier) = (random()?, random()?);
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(&verifier));
         // Supabase passes back only what is in this address, so the check against
         // someone else's sign-in rides in the path.
-        let redirect = format!("http://127.0.0.1:{port}/signed-in/{state}");
+        let redirect = format!("{back}/signed-in/{state}");
         let mut page = Url::parse(&url("/auth/v1/authorize")).map_err(|e| e.to_string())?;
         page.query_pairs_mut().extend_pairs([
             ("provider", "google"),
@@ -265,8 +278,22 @@ impl Account {
             ("code_challenge_method", "s256"),
         ]);
         let attempt = self.attempts.fetch_add(1, Ordering::SeqCst) + 1;
-        *self.sign_in.lock().map_err(|e| e.to_string())? = Some(SignIn { attempt, listener, state, verifier });
+        *self.sign_in.lock().map_err(|e| e.to_string())? = Some(SignIn {
+            attempt,
+            #[cfg(desktop)]
+            listener,
+            state,
+            verifier,
+        });
         Ok(page.into())
+    }
+
+    /// Phones: a redflow:// link opened Redflow, maybe the end of a sign-in.
+    #[cfg(mobile)]
+    pub fn link_opened(&self, link: &str) {
+        if let Ok(mut returned) = self.returned.lock() {
+            *returned = Some(link.to_string());
+        }
     }
 
     pub fn cancel_sign_in(&self) {
@@ -296,6 +323,7 @@ impl Account {
             if self.attempts.load(Ordering::SeqCst) != sign_in.attempt {
                 return Err("The sign-in was cancelled.".into());
             }
+            #[cfg(desktop)]
             match sign_in.listener.accept() {
                 Ok((stream, _)) => {
                     if let Some(result) = answer_browser(stream, |line| read_redirect(line, &sign_in.state)) {
@@ -303,6 +331,14 @@ impl Account {
                     }
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(150)),
+            }
+            #[cfg(mobile)]
+            {
+                let link = self.returned.lock().map_err(|e| e.to_string())?.take();
+                if let Some(result) = link.and_then(|link| read_link(&link, &sign_in.state)) {
+                    return result;
+                }
+                std::thread::sleep(Duration::from_millis(150));
             }
         }
         Err("The sign-in took too long. Try again.".into())
@@ -359,6 +395,13 @@ impl Account {
 }
 
 /// Finds the sign-in code in the first line of a browser request, if it is for this sign-in.
+/// Phones: the link the browser comes back with, read the same way as the PC's address.
+#[cfg_attr(desktop, allow(dead_code))]
+fn read_link(link: &str, state: &str) -> Option<Result<String, String>> {
+    let rest = link.strip_prefix(PHONE_RETURN)?;
+    read_redirect(&format!("GET {rest} HTTP/1.1"), state)
+}
+
 fn read_redirect(line: &str, state: &str) -> Option<Result<String, String>> {
     let path = line.strip_prefix("GET ")?.split(' ').next()?;
     let url = Url::parse("http://127.0.0.1").ok()?.join(path).ok()?;
@@ -439,6 +482,9 @@ mod tests {
         assert_eq!(ok, Some(Ok("XYZ".into())));
         assert_eq!(read_redirect("GET /signed-in/other?code=XYZ HTTP/1.1", "abc"), None);
         assert_eq!(read_redirect("GET /favicon.ico HTTP/1.1", "abc"), None);
+        assert_eq!(read_link("redflow://auth/signed-in/abc?code=XYZ", "abc"), Some(Ok("XYZ".into())));
+        assert_eq!(read_link("redflow://auth/signed-in/other?code=XYZ", "abc"), None);
+        assert_eq!(read_link("https://example.com/signed-in/abc?code=XYZ", "abc"), None);
         let stopped = read_redirect("GET /signed-in/abc?error=access_denied&error_description=No HTTP/1.1", "abc");
         assert_eq!(stopped, Some(Err("Google sign-in stopped: No".into())));
     }

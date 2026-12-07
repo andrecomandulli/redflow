@@ -139,28 +139,20 @@ impl Google {
 
     // --- Password store ---
 
-    fn entry(&self, name: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(&self.service, name).map_err(|e| e.to_string())
+    fn entry(&self, name: &str) -> crate::secrets::Secret {
+        crate::secrets::Secret::new(&self.service, name)
     }
 
     fn load(&self, name: &str) -> Result<Option<String>, String> {
-        match self.entry(name)?.get_password() {
-            Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(format!("Could not read the saved sign-in. {e}")),
-        }
+        self.entry(name).get()
     }
 
     fn store(&self, name: &str, value: &str) -> Result<(), String> {
-        let saved = self.entry(name)?.set_password(value);
-        saved.map_err(|e| format!("Could not save the sign-in. {e}"))
+        self.entry(name).set(value)
     }
 
     fn forget(&self, name: &str) -> Result<(), String> {
-        match self.entry(name)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("Could not remove the saved sign-in. {e}")),
-        }
+        self.entry(name).delete()
     }
 
     pub fn client(&self) -> Result<Option<Client>, String> {
