@@ -173,3 +173,15 @@ pub async fn delete_event(
     })
     .await
 }
+
+/// Phones: connects the calendar through Google's own account and "Allow" screens, read only.
+#[tauri::command]
+pub async fn google_phone_connect(app: AppHandle) -> Result<(), String> {
+    #[cfg(mobile)]
+    return in_background(app, |_, google| google.phone_connect()).await;
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        Err("On a PC, sign in with the client ID and secret.".into())
+    }
+}

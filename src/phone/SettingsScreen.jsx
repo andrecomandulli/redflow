@@ -3,9 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { ScreenHead } from "./parts";
 import { allowNotifications, scheduleReminders } from "./reminders";
 import { UpdatesTile } from "./Updates";
+import { CalendarTile } from "./CalendarScreens";
 
 /** The daily reminder of today's tasks, as phone alarms that come even while Redflow is closed. */
-function Reminders({ onError }) {
+function Reminders({ calendarConnected, onError }) {
   const [choices, setChoices] = useState(null);
   const [note, setNote] = useState("");
 
@@ -18,7 +19,7 @@ function Reminders({ onError }) {
     setChoices(next);
     setNote("");
     try {
-      if (next.taskTime && !(await allowNotifications())) {
+      if ((next.taskTime || next.eventMinutes) && !(await allowNotifications())) {
         setNote("Notifications are off for Redflow. Turn them on in the phone's Settings, under Apps, Redflow, Notifications.");
       }
       await invoke("save_reminder_choices", { choices: next });
@@ -47,8 +48,18 @@ function Reminders({ onError }) {
           <input type="time" required value={choices.taskTime} onChange={(e) => e.target.value && save({ taskTime: e.target.value })} />
         </label>
       )}
+      {calendarConnected && (
+        <label className="ph-select-label">
+          <span>Remind me before events</span>
+          <select className="ph-select" value={choices.eventMinutes ?? ""}
+            onChange={(e) => save({ eventMinutes: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">Off</option>
+            {[5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m === 60 ? "1 hour" : `${m} minutes`} before</option>)}
+          </select>
+        </label>
+      )}
       {note && <span className="ph-muted ph-small" role="status">{note}</span>}
-      <span className="ph-muted ph-small">Android may hold a reminder back a few minutes to save battery. Reminders before calendar events come with the calendar, later.</span>
+      <span className="ph-muted ph-small">Android may hold a reminder back a few minutes to save battery.{calendarConnected ? " Events added later show up once Redflow has opened and updated." : ""}</span>
     </section>
   );
 }
@@ -80,7 +91,7 @@ function SaveField({ label, hint, initial, inputMode, maxLength, onSave }) {
   );
 }
 
-export default function SettingsScreen({ name, onName, offSeason, onOffSeason, hours, update, onBack, onOpen, onError }) {
+export default function SettingsScreen({ name, onName, offSeason, onOffSeason, hours, update, calendar, onBack, onOpen, onError }) {
   const [account, setAccount] = useState(null);
   const [version, setVersion] = useState("");
 
@@ -132,7 +143,9 @@ export default function SettingsScreen({ name, onName, offSeason, onOffSeason, h
         </button>
       </section>
 
-      <Reminders onError={onError} />
+      <CalendarTile calendar={calendar} />
+
+      <Reminders calendarConnected={calendar.connected} onError={onError} />
 
       <section className="ph-links" aria-label="More settings">
         <button className="ph-list-button" onClick={() => onOpen("kinds")}><span>Shift LOBs</span><span className="ph-muted">›</span></button>
@@ -143,7 +156,7 @@ export default function SettingsScreen({ name, onName, offSeason, onOffSeason, h
 
       {version && <UpdatesTile update={update} version={version} />}
 
-      <p className="ph-muted ph-small ph-hint">Backups and Google Calendar are set in Redflow on your PC.</p>
+      <p className="ph-muted ph-small ph-hint">Backups are set in Redflow on your PC.</p>
 
       <div className="ph-foot">
         {signedIn && <button className="ph-button outline danger-text wide" onClick={signOut}>Sign out</button>}

@@ -690,6 +690,50 @@ async fn schedule_phone_reminders(_times: Vec<ReminderTime>) -> Result<usize, St
 const PHONE_REMINDER_ID: i32 = 7001;
 #[cfg(mobile)]
 const PHONE_REMINDERS: i32 = 7;
+/// And up to this many reminders before calendar events, under these.
+#[cfg(mobile)]
+const PHONE_EVENT_REMINDER_ID: i32 = 7101;
+#[cfg(mobile)]
+const PHONE_EVENT_REMINDERS: i32 = 60;
+
+/// One reminder before a calendar event, worked out by the phone (`src/phone/reminders.js`): when, as
+/// an ISO time, and what it says.
+#[derive(serde::Deserialize)]
+#[cfg_attr(desktop, allow(dead_code))]
+struct EventAlarm {
+    at: String,
+    title: String,
+    body: String,
+}
+
+/// The phone's own alarms before calendar events. Replaces the ones set before. Returns how many were set.
+#[cfg(mobile)]
+#[tauri::command]
+fn schedule_phone_event_reminders(app: AppHandle, alarms: Vec<EventAlarm>) -> Result<usize, String> {
+    let ids: Vec<i32> = (0..PHONE_EVENT_REMINDERS).map(|i| PHONE_EVENT_REMINDER_ID + i).collect();
+    app.notification().cancel(ids).map_err(|e| e.to_string())?;
+    let alarms: Vec<EventAlarm> = alarms.into_iter().take(PHONE_EVENT_REMINDERS as usize).collect();
+    for (i, alarm) in alarms.iter().enumerate() {
+        let schedule = serde_json::from_value(json!({ "at": { "date": alarm.at, "allowWhileIdle": true } }))
+            .map_err(|e| format!("That reminder time isn't valid. {e}"))?;
+        app.notification()
+            .builder()
+            .id(PHONE_EVENT_REMINDER_ID + i as i32)
+            .title(&alarm.title)
+            .body(&alarm.body)
+            .schedule(schedule)
+            .show()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(alarms.len())
+}
+
+/// A PC reminds of events itself while Redflow runs (send_reminders).
+#[cfg(desktop)]
+#[tauri::command]
+fn schedule_phone_event_reminders(_alarms: Vec<EventAlarm>) -> Result<usize, String> {
+    Ok(0)
+}
 
 #[tauri::command]
 fn app_version(app: AppHandle) -> String {
@@ -800,7 +844,10 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_window(app)))
         .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(mobile)]
-    let builder = builder.plugin(tauri_plugin_deep_link::init()).plugin(updates::plugin());
+    let builder = builder
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(updates::plugin())
+        .plugin(phone::google_calendar::plugin());
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -828,6 +875,8 @@ pub fn run() {
             app.manage(exchange::Rates::default());
             updates::keep_checking(app.handle().clone());
             app.manage(google::Google::new(&app.config().identifier));
+            #[cfg(mobile)]
+            app.state::<google::Google>().set_app(app.handle().clone());
             app.manage(account::Account::new(&app.config().identifier));
             #[cfg(mobile)]
             {
@@ -888,6 +937,7 @@ pub fn run() {
             save_reminder_choices,
             test_reminder,
             schedule_phone_reminders,
+            schedule_phone_event_reminders,
             quick_add_status,
             app_version,
             check_for_update,
@@ -909,6 +959,7 @@ pub fn run() {
             google_commands::update_event,
             google_commands::delete_event,
             google_commands::respond_to_event,
+            google_commands::google_phone_connect,
             moving::move_status,
             moving::move_data_online,
             moving::skip_move,

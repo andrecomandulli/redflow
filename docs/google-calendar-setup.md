@@ -53,6 +53,23 @@ Do not paste the secret into a chat, an email or a project file.
 5. Tick **both** calendar boxes and continue.
 6. Go back to the app. Your calendars are listed in Settings, and you choose which ones to show.
 
+## 7. On your phone (once)
+
+Google lets phone apps in only if the phone app is registered too. It takes 5 minutes and uses the same project, so do it in the account where you did steps 1 to 6.
+
+1. Open https://console.cloud.google.com/auth/clients and check that `Redflow` is the project selected at the top.
+2. Click **Create client**.
+3. Application type: **Android**. Name: `Redflow phone`.
+4. Package name: `com.taskdashboard.desktop`
+5. SHA-1 certificate fingerprint: `37:BE:DE:B9:62:27:9D:FE:F6:A8:90:C9:EF:E0:3D:E3:50:A0:3E:A7`
+   This identifies Redflow's own phone app, so no other app can pretend to be it. It is not a secret.
+6. Click **Create**. There is no secret to copy this time.
+7. On the phone, open Redflow, then **Settings**, then **Connect Google Calendar**.
+8. Google shows the accounts on the phone. Pick the one with your calendar. If it isn't listed, choose **Add another account** and sign in to it there, in Google's own screen.
+9. Google may say it hasn't verified this app, as in step 6. Check that it names `Redflow`, then continue, and allow Redflow to see your calendars and events.
+
+The phone only *reads* your calendar: it shows events on Home and on the Calendar screen, and can remind you before them (Settings, Reminders). To add or change events, use Google Calendar or Redflow on your PC.
+
 ## Good to know
 
 - The secret and the sign-in are kept in your computer's password store, not in the project or the task database.
@@ -70,3 +87,5 @@ Do not paste the secret into a chat, an email or a project file.
 | The app says a permission is missing | Sign in again and tick both boxes |
 | Google says the Calendar API is not enabled | Do step 2 with the right project selected, and wait a few minutes |
 | You are signed out every week | Do step 4, then sign in again |
+| The phone says Google doesn't recognize this Redflow | Do step 7, checking the package name and fingerprint, and wait a few minutes |
+| The phone asks you to connect again | Tap **Connect Google Calendar** in Settings. This happens if you removed Redflow's access in your Google account |

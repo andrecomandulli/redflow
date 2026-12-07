@@ -23,6 +23,11 @@ const SCOPES: [&str; 2] = [
 ];
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 const SIGNED_OUT: &str = "Google has signed you out. Sign in again in Settings.";
+#[cfg(mobile)]
+const PHONE_SIGNED_OUT: &str = "Google needs you to connect the calendar again, in Settings.";
+/// Phones keep only this mark in the password store; there is no client or saved sign-in.
+#[cfg(mobile)]
+const PHONE_CONNECTED: &str = "phone-connected";
 
 #[derive(Serialize, Deserialize)]
 pub struct Client {
@@ -66,6 +71,9 @@ pub struct Google {
     attempts: AtomicU64,
     /// Held during a sync or a change, so an older copy never replaces a newer one.
     pub work: Mutex<()>,
+    /// Phones ask Google Play services for each pass (`phone::google_calendar`), which needs the app.
+    #[cfg(mobile)]
+    app: std::sync::OnceLock<tauri::AppHandle>,
 }
 
 pub struct ApiError {
@@ -82,8 +90,9 @@ impl From<String> for ApiError {
 
 /// Google's addresses. Development builds can use a pretend server for testing.
 fn address(path: &str) -> String {
+    // A phone has no environment to set, so its test address is built in.
     #[cfg(debug_assertions)]
-    if let Ok(base) = std::env::var("GOOGLE_TEST_URL") {
+    if let Some(base) = std::env::var("GOOGLE_TEST_URL").ok().or(option_env!("GOOGLE_TEST_URL").map(String::from)) {
         return format!("{base}/{path}");
     }
     match path {
@@ -134,7 +143,32 @@ impl Google {
             sign_in: Mutex::new(None),
             attempts: AtomicU64::new(0),
             work: Mutex::new(()),
+            #[cfg(mobile)]
+            app: std::sync::OnceLock::new(),
         }
+    }
+
+    #[cfg(mobile)]
+    pub fn set_app(&self, app: tauri::AppHandle) {
+        let _ = self.app.set(app);
+    }
+
+    /// Phones: Google shows its account picker and "Allow" screen. Read only, see `phone::google_calendar`.
+    #[cfg(mobile)]
+    pub fn phone_connect(&self) -> Result<(), String> {
+        let app = self.app.get().ok_or("Redflow isn't ready yet. Try again.")?;
+        let token = crate::phone::google_calendar::authorize(app, true)?
+            .ok_or("Google didn't give access to the calendar. Try again.")?;
+        self.keep_phone_pass(token)?;
+        self.store(PHONE_CONNECTED, "1")
+    }
+
+    /// Google doesn't say how long a phone's pass lasts; it is about an hour, so it is asked for again sooner.
+    #[cfg(mobile)]
+    fn keep_phone_pass(&self, token: String) -> Result<String, String> {
+        let until = Instant::now() + Duration::from_secs(45 * 60);
+        *self.access.lock().map_err(|e| e.to_string())? = Some((token.clone(), until));
+        Ok(token)
     }
 
     // --- Password store ---
@@ -160,6 +194,9 @@ impl Google {
     }
 
     pub fn is_signed_in(&self) -> Result<bool, String> {
+        #[cfg(mobile)]
+        return Ok(self.load(PHONE_CONNECTED)?.is_some());
+        #[cfg(desktop)]
         Ok(self.load("refresh-token")?.is_some())
     }
 
@@ -264,6 +301,24 @@ impl Google {
         {
             return Ok(token);
         }
+        #[cfg(mobile)]
+        {
+            if self.load(PHONE_CONNECTED)?.is_none() {
+                return Err(PHONE_SIGNED_OUT.into());
+            }
+            let app = self.app.get().ok_or("Redflow isn't ready yet. Try again.")?;
+            match crate::phone::google_calendar::authorize(app, false)? {
+                Some(token) => self.keep_phone_pass(token),
+                None => Err(PHONE_SIGNED_OUT.into()),
+            }
+        }
+        #[cfg(desktop)]
+        self.renew_access()
+    }
+
+    /// The PC renews its pass with the saved sign-in.
+    #[cfg(desktop)]
+    fn renew_access(&self) -> Result<String, String> {
         let client = self.client()?.ok_or(SIGNED_OUT)?;
         let refresh = self.load("refresh-token")?.ok_or(SIGNED_OUT)?;
         let (status, answer) = read(self.agent.post(address("token")).send_form([
@@ -284,13 +339,25 @@ impl Google {
 
     /// Ends the connection at Google and removes the saved sign-in from this computer.
     pub fn disconnect(&self) -> Result<(), String> {
-        if let Some(token) = self.load("refresh-token")? {
-            // Offline is fine: the saved sign-in is removed either way.
-            let _ = self.agent.post(address("revoke")).send_form([("token", token.as_str())]);
+        #[cfg(mobile)]
+        {
+            // Ends Redflow's access at Google too, so Connect asks again.
+            if let Ok(Some((token, _))) = self.access.lock().map(|a| a.clone()) {
+                let _ = self.agent.post(address("revoke")).send_form([("token", token.as_str())]);
+            }
+            *self.access.lock().map_err(|e| e.to_string())? = None;
+            self.forget(PHONE_CONNECTED)
         }
-        *self.access.lock().map_err(|e| e.to_string())? = None;
-        self.forget("refresh-token")?;
-        self.forget("client")
+        #[cfg(desktop)]
+        {
+            if let Some(token) = self.load("refresh-token")? {
+                // Offline is fine: the saved sign-in is removed either way.
+                let _ = self.agent.post(address("revoke")).send_form([("token", token.as_str())]);
+            }
+            *self.access.lock().map_err(|e| e.to_string())? = None;
+            self.forget("refresh-token")?;
+            self.forget("client")
+        }
     }
 
     // --- Calendar ---

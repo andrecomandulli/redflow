@@ -9,3 +9,4 @@ pub mod quick_add;
 pub mod sticky;
 pub mod tray;
 pub mod updates;
+pub mod google_calendar;

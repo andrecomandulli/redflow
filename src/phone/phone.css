@@ -212,3 +212,12 @@ body:has(.phone) { background: #1b1c20; }
 .ph-admin-member .ph-confirm { margin-bottom: 12px; }
 .ph-badge.bad { color: var(--danger); }
 .ph-badge.wait { color: var(--warning); }
+
+/* Google Calendar: the Events tile, the Calendar screen and the Settings tile */
+.ph-event { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.ph-event-dot { flex: none; width: 10px; height: 10px; border-radius: 5px; }
+.ph-event-title { overflow-wrap: anywhere; }
+.ph-calendar-bar { align-items: center; padding: 0 4px; }
+.ph-calendar-list { display: grid; }
+.ph-calendar-list .ph-switch-row { min-height: 52px; }
+.ph-switch-text.ph-calendar-name { display: flex; align-items: center; gap: 10px; min-width: 0; }

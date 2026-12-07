@@ -3,6 +3,7 @@ import { SettingsIcon } from "../icons";
 import { hours as twoDecimals } from "../hoursFormat";
 import { noteName } from "../NotesPage";
 import { PlusBig, StopIcon, clock, timeOf } from "./parts";
+import { EventsTile } from "./CalendarScreens";
 
 function greeting(now) {
   const hour = now.getHours();
@@ -100,7 +101,7 @@ function TodayTile({ forToday, actions, loaded, onOpen }) {
   );
 }
 
-export default function Home({ now, name, notes, hours, forToday, actions, loaded, onOpen, onAdd }) {
+export default function Home({ now, name, notes, hours, calendar, forToday, actions, loaded, onOpen, onAdd }) {
   const week = hours.report?.this_week;
   const latest = notes[0];
   return (
@@ -115,6 +116,7 @@ export default function Home({ now, name, notes, hours, forToday, actions, loade
 
       <ShiftTile hours={hours} />
       <TodayTile forToday={forToday} actions={actions} loaded={loaded} onOpen={() => onOpen("tasks")} />
+      <EventsTile calendar={calendar} now={now} onOpen={() => onOpen("calendar")} />
 
       <div className="ph-pair">
         <button className="ph-tile ph-small-tile" onClick={() => onOpen("hours")}>

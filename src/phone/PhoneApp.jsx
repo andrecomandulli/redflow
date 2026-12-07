@@ -15,6 +15,8 @@ import { AddSheet, TaskSheet } from "./TaskSheets";
 import ShiftEnded from "./ShiftEnded";
 import { scheduleReminders } from "./reminders";
 import { usePhoneUpdate } from "./usePhoneUpdate";
+import { usePhoneCalendar } from "./usePhoneCalendar";
+import { CalendarScreen } from "./CalendarScreens";
 import { UpdateBar } from "./Updates";
 import "./phone.css";
 
@@ -34,6 +36,7 @@ export default function PhoneApp() {
   const [error, setError] = useState("");
   const hours = useHours(setError);
   const update = usePhoneUpdate();
+  const calendar = usePhoneCalendar();
   const today = toDay(now);
 
   useEffect(() => {
@@ -149,16 +152,17 @@ export default function PhoneApp() {
       case "rate-changes": return <RateChangesScreen hours={hours} screen={screen} open={open} onBack={back} />;
       case "pay-issues": return <PayIssuesScreen hours={hours} screen={screen} open={open} onBack={back} />;
       case "admin": return <AdminScreen onBack={back} />;
+      case "calendar": return <CalendarScreen calendar={calendar} today={today} onBack={back} />;
       case "kinds": return <KindsScreen hours={hours} screen={screen} open={open} onBack={back} />;
       case "settings":
         return (
-          <SettingsScreen name={name ?? ""} onName={setName} offSeason={offSeason} hours={hours} update={update} onBack={back}
+          <SettingsScreen name={name ?? ""} onName={setName} offSeason={offSeason} hours={hours} update={update} calendar={calendar} onBack={back}
             onOpen={(next) => open({ name: next })} onError={setError}
             onOffSeason={() => change("set_off_season", { on: !offSeason }, "Could not change off season.")} />
         );
       default:
         return (
-          <Home now={now} name={name} notes={notes} hours={hours} forToday={forToday} actions={actions} loaded={tasks !== null}
+          <Home now={now} name={name} notes={notes} hours={hours} calendar={calendar} forToday={forToday} actions={actions} loaded={tasks !== null}
             onOpen={(next) => open({ name: next })} onAdd={() => openSheet({ kind: "add" })} />
         );
     }
