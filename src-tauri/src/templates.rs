@@ -433,11 +433,22 @@ pub struct TemplateSettings {
     pub off_in: Vec<String>,
     /// Apps where emoji aren't swapped in.
     pub emoji_off_in: Vec<String>,
+    /// When a typed keyword is swapped: "instant", or after a key like "ctrl+space"
+    /// (expander::TRIGGERS). Emoji are always swapped as soon as they're typed.
+    pub trigger: String,
 }
 
 impl Default for TemplateSettings {
     fn default() -> Self {
-        Self { on: true, emoji: true, left: ":".into(), right: ":".into(), off_in: Vec::new(), emoji_off_in: Vec::new() }
+        Self {
+            on: true,
+            emoji: true,
+            left: ":".into(),
+            right: ":".into(),
+            off_in: Vec::new(),
+            emoji_off_in: Vec::new(),
+            trigger: "instant".into(),
+        }
     }
 }
 
@@ -455,6 +466,9 @@ fn tidy_settings(mut settings: TemplateSettings) -> Result<TemplateSettings, Str
     };
     settings.off_in = tidy_list(settings.off_in);
     settings.emoji_off_in = tidy_list(settings.emoji_off_in);
+    if crate::expander::trigger_key(&settings.trigger).is_none() {
+        return Err("Pick when a template goes in from the list.".into());
+    }
     settings.left = settings.left.trim().to_string();
     settings.right = settings.right.trim().to_string();
     for delimiter in [&settings.left, &settings.right] {
@@ -487,6 +501,7 @@ pub fn apply_settings(app: &AppHandle) {
         right: settings.right.clone(),
         off_in: settings.off_in.clone(),
         emoji_off_in: settings.emoji_off_in.clone(),
+        trigger: crate::expander::trigger_key(&settings.trigger).flatten(),
     });
     #[cfg(desktop)]
     crate::tray::templates_on(app, settings.on);
@@ -851,6 +866,14 @@ mod tests {
         // Saved settings missing newer fields still load, with the defaults.
         let old: TemplateSettings = serde_json::from_str(r#"{"on":false}"#).unwrap();
         assert!(!old.on && old.emoji && old.left == ":");
+        assert_eq!(old.trigger, "instant");
+        // The trigger must be one Redflow knows.
+        for trigger in ["ctrl+space", "shift+space", "space", "tab", "instant"] {
+            assert!(tidy_settings(TemplateSettings { trigger: trigger.into(), ..Default::default() }).is_ok(), "{trigger}");
+        }
+        assert!(tidy_settings(TemplateSettings { trigger: "f13".into(), ..Default::default() }).is_err());
+        assert_eq!(crate::expander::trigger_key("ctrl+space"), Some(Some((0x20, true, false))));
+        assert_eq!(crate::expander::trigger_key("instant"), Some(None));
     }
 
     fn test_db() -> Connection {

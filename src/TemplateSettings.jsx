@@ -31,6 +31,20 @@ export function TemplatesSwitch({ on, onChange }) {
   );
 }
 
+/** When a typed keyword turns into its template. The names match expander::TRIGGERS. */
+export const TRIGGERS = [
+  ["instant", "As soon as its keyword is typed"],
+  ["ctrl+space", "After the keyword, when I press Ctrl+Space"],
+  ["shift+space", "After the keyword, when I press Shift+Space"],
+  ["space", "After the keyword, when I press Space"],
+  ["tab", "After the keyword, when I press Tab"],
+];
+
+/** "Ctrl+Space", or "" when templates go in as soon as they're typed. */
+export function triggerName(trigger) {
+  return { "ctrl+space": "Ctrl+Space", "shift+space": "Shift+Space", space: "Space", tab: "Tab" }[trigger] ?? "";
+}
+
 const lines = (text) => text.split("\n").map((s) => s.trim()).filter(Boolean);
 
 /** One app list: one app per line. */
@@ -47,6 +61,7 @@ function AppList({ id, label, hint, text, onText }) {
 
 /** Emoji and the app lists. Saved with Save; Close leaves them as they were. */
 export function SettingsCard({ settings, onSave, onClose }) {
+  const [trigger, setTrigger] = useState(settings.trigger ?? "instant");
   const [emoji, setEmoji] = useState(settings.emoji);
   const [left, setLeft] = useState(settings.left);
   const [right, setRight] = useState(settings.right);
@@ -59,7 +74,7 @@ export function SettingsCard({ settings, onSave, onClose }) {
     event.preventDefault();
     setProblem("");
     try {
-      const saved = await onSave({ emoji, left, right, offIn: lines(offIn), emojiOffIn: lines(emojiOffIn) });
+      const saved = await onSave({ trigger, emoji, left, right, offIn: lines(offIn), emojiOffIn: lines(emojiOffIn) });
       setOffIn(saved.offIn.join("\n"));
       setEmojiOffIn(saved.emojiOffIn.join("\n"));
       setLeft(saved.left);
@@ -76,6 +91,18 @@ export function SettingsCard({ settings, onSave, onClose }) {
   return (
     <form className="card template-import template-settings" aria-label="Template settings" onSubmit={save}>
       <h2>Template settings on this PC</h2>
+      <div className="template-apps">
+        <label htmlFor="template-trigger">Put a template in</label>
+        <select id="template-trigger" value={trigger} onChange={(e) => edited(setTrigger)(e.target.value)}
+          aria-describedby="template-trigger-hint">
+          {TRIGGERS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+        </select>
+        <div id="template-trigger-hint" className="muted template-hint">
+          {trigger === "instant"
+            ? "Keywords can't start the same way, like /sig and /sig2: the shorter one goes in first."
+            : `Type a keyword, then press ${triggerName(trigger)}. Keywords may start the same way, like /sig and /sig2. If nothing matches, ${triggerName(trigger)} works as usual. Emoji still go in as soon as they're typed.`}
+        </div>
+      </div>
       <label className="template-check">
         <input type="checkbox" checked={emoji} onChange={(e) => edited(setEmoji)(e.target.checked)} />
         Emoji: type a name like <code className="template-key">{left || ":"}thumbs_up{right || ":"}</code> for 👍

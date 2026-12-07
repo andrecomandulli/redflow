@@ -81,6 +81,9 @@ pub struct Rules {
     pub off_in: Vec<String>,
     /// Apps where emoji aren't swapped in.
     pub emoji_off_in: Vec<String>,
+    /// The key that puts a typed keyword's template in (key code, Ctrl, Shift), or None
+    /// to put it in as soon as the keyword is typed.
+    pub trigger: Option<(u16, bool, bool)>,
 }
 
 static RULES: RwLock<Rules> = RwLock::new(Rules {
@@ -90,6 +93,7 @@ static RULES: RwLock<Rules> = RwLock::new(Rules {
     right: String::new(),
     off_in: Vec::new(),
     emoji_off_in: Vec::new(),
+    trigger: None,
 });
 
 pub fn set_rules(rules: Rules) {
@@ -204,6 +208,10 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                 return LRESULT(1);
             }
             if !BUSY.load(Ordering::SeqCst) {
+                if triggered(key.vkCode as u16) {
+                    // The trigger key puts the template in instead of reaching the app.
+                    return LRESULT(1);
+                }
                 key_down(key.vkCode as u16, key.scanCode);
             }
         }
@@ -366,7 +374,12 @@ fn push(text: &str) {
         if !rules.on {
             return None;
         }
-        let template = ENTRIES.read().ok().and_then(|entries| expander::find(&t.0, &entries).cloned());
+        // With a trigger key, templates wait for it (see triggered); emoji never do.
+        let template = if rules.trigger.is_some() {
+            None
+        } else {
+            ENTRIES.read().ok().and_then(|entries| expander::find(&t.0, &entries).cloned())
+        };
         let emoji = || {
             let (keyword, emoji) = crate::emoji::find(&t.0, &rules.left, &rules.right, crate::emoji::lookup)?;
             Some(Entry { keyword, body: emoji.to_string(), html: None, loose: true, enabled: true })
@@ -384,13 +397,56 @@ fn push(text: &str) {
         Some((entry, t.1))
     });
     if let Some((entry, window)) = found {
-        forget_typed();
-        BUSY.store(true, Ordering::SeqCst);
-        start_holding();
-        if JOBS.get().is_none_or(|jobs| jobs.send(Job { entry, window, erase: true }).is_err()) {
-            let_go_of_held();
-            BUSY.store(false, Ordering::SeqCst);
+        swap_typed(entry, window);
+    }
+}
+
+/// Starts erasing a typed keyword and putting its template in.
+fn swap_typed(entry: Entry, window: isize) {
+    forget_typed();
+    BUSY.store(true, Ordering::SeqCst);
+    start_holding();
+    if JOBS.get().is_none_or(|jobs| jobs.send(Job { entry, window, erase: true }).is_err()) {
+        let_go_of_held();
+        BUSY.store(false, Ordering::SeqCst);
+    }
+}
+
+/// When the trigger key (like Ctrl+Space) is pressed right after a keyword, puts that
+/// keyword's template in and returns true, so the key itself goes no further. Otherwise
+/// the key works as usual.
+fn triggered(vk: u16) -> bool {
+    let Some((key, ctrl, shift)) = RULES.read().ok().filter(|r| r.on).and_then(|r| r.trigger) else { return false };
+    if vk != key || pressed(0x11) != ctrl || pressed(0x10) != shift || pressed(0x12) || pressed(0x5B) || pressed(0x5C) {
+        return false;
+    }
+    let (window, own) = front_window();
+    if own {
+        return false;
+    }
+    let found = TYPED.with(|t| {
+        let t = t.borrow();
+        if t.1 != window.0 as isize {
+            return None;
         }
+        let entry = ENTRIES.read().ok().and_then(|entries| expander::find(&t.0, &entries).cloned())?;
+        let off_in = RULES.read().ok()?.off_in.clone();
+        if listed(&off_in, &app_name(t.1).unwrap_or_default()) {
+            return None;
+        }
+        Some((entry, t.1))
+    });
+    match found {
+        Some((entry, window)) => {
+            swap_typed(entry, window);
+            // A plain Space or Tab still goes in, right after the template.
+            if !ctrl && !shift {
+                let after = if vk == 0x20 { Held::Text(" ".into()) } else { Held::Key(vk) };
+                let _ = HELD.lock().map(|mut keys| keys.push(after));
+            }
+            true
+        }
+        None => false,
     }
 }
 

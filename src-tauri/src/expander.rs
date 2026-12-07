@@ -28,6 +28,22 @@ pub fn find<'a>(typed: &str, entries: &'a [Entry]) -> Option<&'a Entry> {
         .max_by_key(|e| e.keyword.chars().count())
 }
 
+/// The keys that can put a template in after its keyword, by the name the settings keep:
+/// the Windows key code, and whether Ctrl and Shift are held. "instant" has none: a template
+/// goes in as soon as its keyword is typed.
+pub const TRIGGERS: [(&str, Option<(u16, bool, bool)>); 5] = [
+    ("instant", None),
+    ("ctrl+space", Some((0x20, true, false))),
+    ("shift+space", Some((0x20, false, true))),
+    ("space", Some((0x20, false, false))),
+    ("tab", Some((0x09, false, false))),
+];
+
+/// The key for a trigger's name, or None for a name Redflow doesn't know.
+pub fn trigger_key(name: &str) -> Option<Option<(u16, bool, bool)>> {
+    TRIGGERS.iter().find(|(n, _)| *n == name).map(|(_, key)| *key)
+}
+
 /// What to do to put a template in.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ConfirmDelete, useRowMode } from "./rows";
 import TextEditor from "./TextEditor";
-import { EmojiCard, SettingsCard, TemplatesSwitch, useTemplateSettings } from "./TemplateSettings";
+import { EmojiCard, SettingsCard, TemplatesSwitch, triggerName, useTemplateSettings } from "./TemplateSettings";
 
 const SAVE_DELAY = 500;
 
@@ -470,7 +470,9 @@ export default function TemplatesPage({ onError }) {
           />
         ) : (
           <div className="muted note-empty">
-            Type a keyword in any app and Redflow swaps it for the template's text. Pick a template to change it.
+            {triggerName(settings.trigger)
+              ? `Type a keyword in any app, then press ${triggerName(settings.trigger)}, and Redflow swaps it for the template's text.`
+              : "Type a keyword in any app and Redflow swaps it for the template's text."} Pick a template to change it.
           </div>
         )}
       </div>
