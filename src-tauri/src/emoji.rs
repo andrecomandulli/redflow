@@ -53,6 +53,41 @@ pub fn find(typed: &str, left: &str, right: &str, lookup: impl Fn(&str) -> Optio
     Some((format!("{left}{name}{right}"), emoji))
 }
 
+/// Swaps every shortcode in a template's text for its emoji, so `Thanks :thumbs_up:` goes
+/// in as `Thanks 👍` (a real emoji character, which chat apps like Zoom show as one).
+/// Anything that isn't a known name stays as written.
+pub fn replace_all(text: &str, left: &str, right: &str, lookup: impl Fn(&str) -> Option<&'static str>) -> String {
+    if left.is_empty() || right.is_empty() {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(left) {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + left.len()..];
+        let swapped = after.find(right).and_then(|end| {
+            let name = &after[..end];
+            let fits = !name.is_empty()
+                && name.chars().count() <= LONGEST
+                && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+            fits.then(|| lookup(&name.to_lowercase())).flatten().map(|emoji| (emoji, end))
+        });
+        match swapped {
+            Some((emoji, end)) => {
+                out.push_str(emoji);
+                rest = &after[end + right.len()..];
+            }
+            None => {
+                // Not a shortcode here; its closing symbol may start the next one.
+                out.push_str(left);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +120,18 @@ mod tests {
     fn other_delimiters_work() {
         assert_eq!(find("x [[smile]]", "[[", "]]", fake), Some(("[[smile]]".into(), "😄")));
         assert_eq!(find("x :smile:", "", ":", fake), None);
+    }
+
+    #[test]
+    fn shortcodes_in_a_template_become_emoji() {
+        let swap = |t: &str| replace_all(t, ":", ":", fake);
+        assert_eq!(swap("Thanks :thumbs_up: and :Smile:!"), "Thanks 👍 and 😄!");
+        assert_eq!(swap("at 10:30:smile: ok"), "at 10:30😄 ok");
+        assert_eq!(swap("<p>Hi <b>:smile:</b></p>"), "<p>Hi <b>😄</b></p>");
+        assert_eq!(swap("#{input:Name?} :nothing: : :"), "#{input:Name?} :nothing: : :");
+        assert_eq!(swap("no shortcodes"), "no shortcodes");
+        assert_eq!(replace_all("[[smile]] ok", "[[", "]]", fake), "😄 ok");
+        assert_eq!(replace_all(":smile:", "", ":", fake), ":smile:");
     }
 
     #[test]

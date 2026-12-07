@@ -33,25 +33,14 @@ export function TemplatesSwitch({ on, onChange }) {
 
 const lines = (text) => text.split("\n").map((s) => s.trim()).filter(Boolean);
 
-/** One app list: one app per line, with the apps used lately a click away. */
-function AppList({ id, label, hint, text, onText, recent }) {
-  const listed = lines(text).map((a) => a.toLowerCase());
-  const offered = recent.filter((app) => !listed.includes(app.toLowerCase()));
-  const add = (app) => onText(text.trim() ? `${text.trim()}\n${app}` : app);
+/** One app list: one app per line. */
+function AppList({ id, label, hint, text, onText }) {
   return (
     <div className="template-apps">
       <label htmlFor={id}>{label}</label>
       <textarea id={id} rows={4} value={text} onChange={(e) => onText(e.target.value)}
         placeholder="One app per line, like KeePass.exe" aria-describedby={`${id}-hint`} />
       <div id={`${id}-hint`} className="muted template-hint">{hint}</div>
-      {offered.length > 0 && (
-        <div className="template-recent" role="group" aria-label={`Add to: ${label}`}>
-          <span className="muted">Used lately:</span>
-          {offered.map((app) => (
-            <button key={app} type="button" className="quiet" onClick={() => add(app)}>+ {app}</button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -63,11 +52,8 @@ export function SettingsCard({ settings, onSave, onClose }) {
   const [right, setRight] = useState(settings.right);
   const [offIn, setOffIn] = useState(settings.offIn.join("\n"));
   const [emojiOffIn, setEmojiOffIn] = useState(settings.emojiOffIn.join("\n"));
-  const [recent, setRecent] = useState([]);
   const [problem, setProblem] = useState("");
   const [status, setStatus] = useState("");
-
-  useEffect(() => { invoke("recent_apps").then(setRecent).catch(() => {}); }, []);
 
   async function save(event) {
     event.preventDefault();
@@ -106,11 +92,11 @@ export function SettingsCard({ settings, onSave, onClose }) {
       )}
       <AppList id="templates-off-in" label="Apps where templates stay off"
         hint="Nothing is swapped in while you type in these apps. * stands for any letters."
-        text={offIn} onText={edited(setOffIn)} recent={recent} />
+        text={offIn} onText={edited(setOffIn)} />
       {emoji && (
         <AppList id="emoji-off-in" label="Apps where emoji stay off"
           hint="Templates still work in these apps; emoji names stay as typed."
-          text={emojiOffIn} onText={edited(setEmojiOffIn)} recent={recent} />
+          text={emojiOffIn} onText={edited(setEmojiOffIn)} />
       )}
       {problem && <div className="template-problem" role="alert">{problem}</div>}
       <div className="row">

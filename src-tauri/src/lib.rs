@@ -1030,7 +1030,6 @@ pub fn run() {
             templates::export_templates,
             templates::template_settings,
             templates::set_template_settings,
-            templates::recent_apps,
             exchange::exchange_rate,
             exchange::set_exchange_pair,
             shift_timer::timer_status,

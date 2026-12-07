@@ -91,18 +91,11 @@ static RULES: RwLock<Rules> = RwLock::new(Rules {
     off_in: Vec::new(),
     emoji_off_in: Vec::new(),
 });
-/// The apps typed in lately, newest first, to offer on the Templates page.
-static RECENT: Mutex<Vec<String>> = Mutex::new(Vec::new());
-const RECENT_KEPT: usize = 8;
 
 pub fn set_rules(rules: Rules) {
     if let Ok(mut kept) = RULES.write() {
         *kept = rules;
     }
-}
-
-pub fn recent_apps() -> Vec<String> {
-    RECENT.lock().map(|r| r.clone()).unwrap_or_default()
 }
 
 /// The file name of the app that owns a window, like `notepad.exe`.
@@ -127,15 +120,6 @@ fn app_name(window: isize) -> Option<String> {
 
 fn listed(list: &[String], app: &str) -> bool {
     list.iter().any(|pattern| expander::app_matches(pattern, app))
-}
-
-fn note_recent(window: isize) {
-    let Some(app) = app_name(window) else { return };
-    if let Ok(mut recent) = RECENT.lock() {
-        recent.retain(|a| !a.eq_ignore_ascii_case(&app));
-        recent.insert(0, app);
-        recent.truncate(RECENT_KEPT);
-    }
 }
 
 struct Job {
@@ -312,19 +296,14 @@ fn type_text(text: &str) {
 
 fn key_down(vk: u16, scan: u32) {
     let (window, own) = front_window();
-    let switched = TYPED.with(|t| {
+    TYPED.with(|t| {
         let mut t = t.borrow_mut();
-        let switched = t.1 != window.0 as isize;
-        if switched {
+        if t.1 != window.0 as isize {
             *t = (String::new(), window.0 as isize);
         }
-        switched
     });
     if own {
         return forget_typed();
-    }
-    if switched {
-        note_recent(window.0 as isize);
     }
     match vk {
         // Shift, Ctrl, Alt and the Windows keys alone change nothing yet.
@@ -470,9 +449,20 @@ pub fn put_in_picked(entry: Entry) -> Result<(), String> {
 fn put_in(owner: HWND, job: Job) {
     // Lets the keyword's last key reach the app first, or the picker close.
     thread::sleep(Duration::from_millis(if job.erase { 40 } else { 150 }));
-    let entries = ENTRIES.read().map(|e| e.clone()).unwrap_or_default();
+    let mut entries = ENTRIES.read().map(|e| e.clone()).unwrap_or_default();
+    let mut entry = job.entry.clone();
+    // Emoji names written in templates go in as real emoji, where emoji are on.
+    let rules = RULES.read().map(|r| r.clone()).ok();
+    if let Some(rules) = rules.filter(|r| r.emoji && !listed(&r.emoji_off_in, &app_name(job.window).unwrap_or_default())) {
+        let swap = |e: &mut Entry| {
+            e.body = crate::emoji::replace_all(&e.body, &rules.left, &rules.right, crate::emoji::lookup);
+            e.html = e.html.as_deref().map(|h| crate::emoji::replace_all(h, &rules.left, &rules.right, crate::emoji::lookup));
+        };
+        swap(&mut entry);
+        entries.iter_mut().for_each(swap);
+    }
     let machine = Computer { owner };
-    let Some(steps) = expander::steps(&job.entry, &entries, &machine) else { return };
+    let Some(steps) = expander::steps(&entry, &entries, &machine) else { return };
     unsafe {
         let window = HWND(job.window as *mut _);
         if GetForegroundWindow() != window {

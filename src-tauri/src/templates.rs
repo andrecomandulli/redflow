@@ -518,14 +518,6 @@ pub fn set_template_settings(app: AppHandle, settings: TemplateSettings) -> Resu
     save_settings(&app, settings)
 }
 
-/// The apps typed in lately (newest first), to add to a list with one click.
-#[tauri::command]
-pub fn recent_apps() -> Vec<String> {
-    #[cfg(windows)]
-    return crate::typing::recent_apps();
-    #[cfg(not(windows))]
-    Vec::new()
-}
 
 /// Keeps the typing watcher's templates ready on this PC: loaded at start, after each change
 /// and every few minutes (for changes made on another PC), with a copy in the app's folder so
