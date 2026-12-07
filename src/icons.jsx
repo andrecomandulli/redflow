@@ -52,7 +52,7 @@ export const Logo = () => (
     <defs><clipPath id="logo-tile"><rect width="100" height="100" rx="22" /></clipPath></defs>
     <g clipPath="url(#logo-tile)">
       <rect width="100" height="100" fill="#b13030" />
-      <path d="M32 82V24h18a16 16 0 0 1 0 32H38M48 56c16 2 30 22 58 30" fill="none" stroke="#ffffff"
+      <path d="M32 82V24h18a16 16 0 0 1 0 32H38M48 56c10 4 18 22 26 36c6 10 18 15 36 16" fill="none" stroke="#ffffff"
         strokeWidth="13" strokeLinecap="round" strokeLinejoin="round" />
     </g>
   </svg>
