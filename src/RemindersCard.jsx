@@ -8,9 +8,11 @@ export default function RemindersCard({ onError, calendarConnected }) {
   const [choices, setChoices] = useState(null);
   const [sent, setSent] = useState(false);
   const [shortcut, setShortcut] = useState(null);
+  const [opens, setOpens] = useState(null);
 
   useEffect(() => {
     invoke("quick_add_status").then(setShortcut).catch(() => {});
+    invoke("quick_add_opens").then(setOpens).catch(() => {});
     invoke("reminder_choices").then(setChoices).catch((e) => onError(`Could not read the reminder settings. ${e}`));
   }, []);
 
@@ -22,6 +24,16 @@ export default function RemindersCard({ onError, calendarConnected }) {
       onError("");
     } catch (e) {
       onError(`Could not save the reminder settings. ${e}`);
+    }
+  }
+
+  async function chooseOpens(tab) {
+    setOpens(tab);
+    try {
+      await invoke("set_quick_add_opens", { tab });
+      onError("");
+    } catch (e) {
+      onError(`Could not save the shortcut setting. ${e}`);
     }
   }
 
@@ -65,7 +77,18 @@ export default function RemindersCard({ onError, calendarConnected }) {
         <div className={shortcut.problem ? "warning" : "muted"}>
           {shortcut.problem
             ? `Quick add: another program already uses ${shortcut.keys}, so use "Quick add a task" in the Redflow tray menu instead.`
-            : `Quick add: press ${shortcut.keys} in any program to add a task.`}
+            : `Quick add: press ${shortcut.keys} in any program to paste a template, add a task or log hours.`}
+        </div>
+      )}
+      {shortcut && opens && (
+        <div className="reminder-line">
+          <label htmlFor="shortcut-opens">{shortcut.keys} opens</label>
+          <select id="shortcut-opens" value={opens} onChange={(e) => chooseOpens(e.target.value)}>
+            <option value="templates">Templates</option>
+            <option value="task">Task</option>
+            <option value="hours">Hours</option>
+          </select>
+          <span className="muted">On this PC.</span>
         </div>
       )}
       <div className="calendar-bar">

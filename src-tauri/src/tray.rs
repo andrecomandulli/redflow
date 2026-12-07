@@ -36,7 +36,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_window(app),
-            "quick-add" => crate::quick_add::show(app),
+            "quick-add" => crate::quick_add::show(app, Some("task")),
             "shift" => crate::shift_timer::toggle_from_tray(app),
             "quit" => app.exit(0),
             _ => {}

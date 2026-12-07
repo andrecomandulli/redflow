@@ -428,6 +428,50 @@ pub mod ready {
 
     const EVERY: Duration = Duration::from_secs(5 * 60);
 
+    /// The templates as last loaded, for the picker.
+    static LIBRARY: std::sync::RwLock<Option<Library>> = std::sync::RwLock::new(None);
+
+    /// One template in the picker.
+    #[derive(serde::Serialize)]
+    pub struct Pick {
+        pub id: i64,
+        pub keyword: String,
+        pub name: String,
+        pub body: String,
+        pub group: Option<String>,
+    }
+
+    fn keep(library: Library) {
+        crate::typing::set_entries(entries(&library));
+        if let Ok(mut kept) = LIBRARY.write() {
+            *kept = Some(library);
+        }
+    }
+
+    /// The templates that are on, for the picker, without going online.
+    pub fn picks() -> Vec<Pick> {
+        let Ok(kept) = LIBRARY.read() else { return Vec::new() };
+        let Some(library) = kept.as_ref() else { return Vec::new() };
+        library
+            .templates
+            .iter()
+            .filter(|t| t.enabled)
+            .map(|t| Pick {
+                id: t.id,
+                keyword: t.keyword.clone(),
+                name: t.name.clone(),
+                body: t.body.clone(),
+                group: t.group_id.and_then(|g| library.groups.iter().find(|x| x.id == g)).map(|g| g.name.clone()),
+            })
+            .collect()
+    }
+
+    pub fn entry(id: i64) -> Option<Entry> {
+        let kept = LIBRARY.read().ok()?;
+        let library = kept.as_ref()?;
+        entries(library).into_iter().zip(&library.templates).find(|(_, t)| t.id == id).map(|(e, _)| e)
+    }
+
     fn copy_path(app: &AppHandle) -> Option<PathBuf> {
         app.path().app_data_dir().ok().map(|dir| dir.join("templates-copy.json"))
     }
@@ -449,10 +493,10 @@ pub mod ready {
     pub fn start(app: AppHandle) {
         if let Some(saved) = copy_path(&app).and_then(|p| std::fs::read_to_string(p).ok()) {
             if let Ok(library) = serde_json::from_str::<Library>(&saved) {
-                crate::typing::set_entries(entries(&library));
+                keep(library);
             }
         }
-        crate::typing::start();
+        crate::typing::start(app.clone());
         std::thread::spawn(move || loop {
             refresh(&app);
             std::thread::sleep(EVERY);
@@ -461,14 +505,17 @@ pub mod ready {
 
     pub fn refresh(app: &AppHandle) {
         let Ok(library) = load(&app.state::<crate::account::Account>()) else { return };
-        crate::typing::set_entries(entries(&library));
         if let (Some(path), Ok(text)) = (copy_path(app), serde_json::to_string(&library)) {
             let _ = std::fs::write(path, text);
         }
+        keep(library);
     }
 
     pub fn forget(app: &AppHandle) {
         crate::typing::set_entries(Vec::new());
+        if let Ok(mut kept) = LIBRARY.write() {
+            *kept = None;
+        }
         if let Some(path) = copy_path(app) {
             let _ = std::fs::remove_file(path);
         }

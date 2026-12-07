@@ -16,6 +16,8 @@ mod hours;
 mod hours_store;
 mod moving;
 mod online_backup;
+#[cfg(windows)]
+mod question;
 mod notes;
 #[cfg(mobile)]
 mod phone;
@@ -945,6 +947,13 @@ pub fn run() {
             schedule_phone_reminders,
             schedule_phone_event_reminders,
             quick_add_status,
+            quick_add::quick_add_place,
+            quick_add::quick_add_opens,
+            quick_add::set_quick_add_opens,
+            quick_add::picker_templates,
+            quick_add::use_template,
+            quick_add::template_question,
+            quick_add::answer_template_question,
             app_version,
             check_for_update,
             install_update,

@@ -10,10 +10,12 @@ use crate::expander::{self, Entry, Machine, Step, Time};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Mutex, OnceLock, RwLock};
+use tauri::AppHandle;
 use std::time::{Duration, Instant};
 use std::{ptr, thread};
-use windows::Win32::Foundation::{HANDLE, HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::Globalization::{DATE_SHORTDATE, GetDateFormatEx, GetTimeFormatEx, TIME_NOSECONDS};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,
@@ -28,7 +30,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, ToUnicodeEx, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, CreateWindowExW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId,
+    CallNextHookEx, CreateWindowExW, DispatchMessageW, GUITHREADINFO, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
+    GetMessageW, GetWindowThreadProcessId,
     HWND_MESSAGE, KBDLLHOOKSTRUCT, MSG, SetForegroundWindow, SetWindowsHookExW, WH_KEYBOARD_LL, WH_MOUSE_LL,
     WINDOW_EX_STYLE, WINDOW_STYLE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_SYSKEYDOWN,
     WM_XBUTTONDOWN,
@@ -47,6 +50,17 @@ static ENTRIES: RwLock<Vec<Entry>> = RwLock::new(Vec::new());
 /// True while a template goes in; typing then is not watched.
 static BUSY: AtomicBool = AtomicBool::new(false);
 static JOBS: OnceLock<Sender<Job>> = OnceLock::new();
+static APP: OnceLock<AppHandle> = OnceLock::new();
+/// The window the picker was opened from, and where its text cursor was.
+static TARGET: Mutex<(isize, Option<Caret>)> = Mutex::new((0, None));
+
+/// Where a text cursor is on the screen: its left edge, top and bottom, in pixels.
+#[derive(Debug, Clone, Copy)]
+pub struct Caret {
+    pub x: i32,
+    pub top: i32,
+    pub bottom: i32,
+}
 
 pub fn set_entries(entries: Vec<Entry>) {
     if let Ok(mut known) = ENTRIES.write() {
@@ -56,15 +70,18 @@ pub fn set_entries(entries: Vec<Entry>) {
 
 struct Job {
     entry: Entry,
-    /// The window the keyword was typed in.
+    /// The window the keyword was typed in, or the picker opened from.
     window: isize,
+    /// Whether a typed keyword is to be erased first (not when picked from the list).
+    erase: bool,
 }
 
 /// Starts watching the keyboard. Runs for as long as Redflow does.
-pub fn start() {
+pub fn start(app: AppHandle) {
     if JOBS.get().is_some() {
         return;
     }
+    let _ = APP.set(app);
     let (send, receive) = channel::<Job>();
     let _ = JOBS.set(send);
     thread::spawn(move || {
@@ -203,17 +220,67 @@ fn push(text: &str) {
     if let Some((entry, window)) = found {
         forget_typed();
         BUSY.store(true, Ordering::SeqCst);
-        if JOBS.get().is_none_or(|jobs| jobs.send(Job { entry, window }).is_err()) {
+        if JOBS.get().is_none_or(|jobs| jobs.send(Job { entry, window, erase: true }).is_err()) {
             BUSY.store(false, Ordering::SeqCst);
         }
     }
 }
 
+// --- The picker ----------------------------------------------------------------------------
+
+/// Remembers the window in front, and where its text cursor is (or else the mouse pointer),
+/// as the quick add window opens.
+pub fn remember_target() {
+    let (window, _) = front_window();
+    let caret = unsafe {
+        let thread = GetWindowThreadProcessId(window, None);
+        let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        let found = GetGUIThreadInfo(thread, &mut info).is_ok()
+            && !info.hwndCaret.is_invalid()
+            && (info.rcCaret.bottom > info.rcCaret.top || info.rcCaret.left > 0);
+        if found {
+            let mut top = POINT { x: info.rcCaret.left, y: info.rcCaret.top };
+            let mut bottom = POINT { x: info.rcCaret.left, y: info.rcCaret.bottom };
+            let _ = ClientToScreen(info.hwndCaret, &mut top);
+            let _ = ClientToScreen(info.hwndCaret, &mut bottom);
+            Some(Caret { x: top.x, top: top.y, bottom: bottom.y.max(top.y) })
+        } else {
+            let mut pointer = POINT::default();
+            GetCursorPos(&mut pointer).ok().map(|_| Caret { x: pointer.x, top: pointer.y, bottom: pointer.y + 18 })
+        }
+    };
+    if let Ok(mut target) = TARGET.lock() {
+        *target = (window.0 as isize, caret);
+    }
+}
+
+/// Where the text cursor was when the picker opened.
+pub fn caret() -> Option<Caret> {
+    TARGET.lock().ok().and_then(|t| t.1)
+}
+
+/// Puts a template picked from the list into the window the picker was opened from.
+pub fn put_in_picked(entry: Entry) -> Result<(), String> {
+    let window = TARGET.lock().map(|t| t.0).unwrap_or(0);
+    if window == 0 {
+        return Err("Open the picker from the app you're typing in.".into());
+    }
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return Err("Another template is still going in.".into());
+    }
+    let sent = JOBS.get().is_some_and(|jobs| jobs.send(Job { entry, window, erase: false }).is_ok());
+    if !sent {
+        BUSY.store(false, Ordering::SeqCst);
+        return Err("Templates aren't ready yet.".into());
+    }
+    Ok(())
+}
+
 // --- Putting a template in ---------------------------------------------------------------
 
 fn put_in(owner: HWND, job: Job) {
-    // Lets the keyword's last key reach the app first.
-    thread::sleep(Duration::from_millis(40));
+    // Lets the keyword's last key reach the app first, or the picker close.
+    thread::sleep(Duration::from_millis(if job.erase { 40 } else { 150 }));
     let entries = ENTRIES.read().map(|e| e.clone()).unwrap_or_default();
     let machine = Computer { owner };
     let Some(steps) = expander::steps(&job.entry, &entries, &machine) else { return };
@@ -225,7 +292,9 @@ fn put_in(owner: HWND, job: Job) {
         }
     }
     let_go_of_modifiers();
-    tap(0x08, job.entry.keyword.encode_utf16().count() as u32);
+    if job.erase {
+        tap(0x08, job.entry.keyword.encode_utf16().count() as u32);
+    }
     let pastes = steps.iter().any(|s| matches!(s, Step::Paste { .. }));
     let saved = if pastes { save_clipboard(owner) } else { None };
     for step in steps {
@@ -557,9 +626,8 @@ impl Machine for Computer {
         out.trim_end_matches(['\r', '\n']).replace("\r\n", "\n")
     }
 
-    fn ask(&self, _question: &str) -> Option<String> {
-        // The question window comes with part 3; until then the answer is left empty.
-        Some(String::new())
+    fn ask(&self, question: &str) -> Option<String> {
+        crate::question::ask(APP.get()?, question)
     }
 }
 

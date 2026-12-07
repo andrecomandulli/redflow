@@ -4,15 +4,69 @@ import { listen } from "@tauri-apps/api/event";
 import { addDays } from "./calendar";
 import { toDay } from "./dates";
 
+/** The best matches first: keyword starts with the search, then keyword, name or text has it. */
+export function rankPicks(picks, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return picks;
+  const score = (p) => {
+    const keyword = p.keyword.toLowerCase();
+    if (keyword.startsWith(q)) return 0;
+    if (keyword.includes(q)) return 1;
+    if (p.name.toLowerCase().includes(q)) return 2;
+    if (p.body.toLowerCase().includes(q)) return 3;
+    return null;
+  };
+  return picks.map((p) => [score(p), p]).filter(([s]) => s !== null).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
+}
+
+/** The Templates tab: type to find one, arrows to choose, Enter pastes it where you were typing. */
+function TemplatePicker({ picks, query, onQuery, chosen, onChoose, onPick, inputRef }) {
+  const list = useRef(null);
+  useEffect(() => {
+    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }, [chosen]);
+  function keys(event) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      onChoose(Math.min(Math.max(chosen + step, 0), Math.max(picks.length - 1, 0)));
+    }
+  }
+  return (
+    <div className="picker">
+      <input ref={inputRef} autoFocus className="title-input" aria-label="Find a template" placeholder="Find a template"
+        role="combobox" aria-expanded="true" aria-controls="picker-list" aria-activedescendant={picks[chosen] ? `pick-${picks[chosen].id}` : undefined}
+        value={query} onChange={(e) => onQuery(e.target.value)} onKeyDown={keys} />
+      <ul id="picker-list" ref={list} className="picker-list" role="listbox" aria-label="Templates">
+        {picks.map((p, i) => (
+          <li key={p.id} id={`pick-${p.id}`} role="option" aria-selected={i === chosen}
+            onMouseMove={() => i !== chosen && onChoose(i)} onMouseDown={(e) => { e.preventDefault(); onPick(p); }}>
+            <span className="picker-top"><code className="template-key">{p.keyword}</code>{p.name && <span>{p.name}</span>}
+              {p.group && <span className="muted picker-group">{p.group}</span>}</span>
+            <span className="muted picker-text">{p.body.split("\n")[0]}</span>
+          </li>
+        ))}
+      </ul>
+      {picks.length === 0 && (
+        <div className="muted picker-empty">{query.trim() ? "No templates match." : "No templates yet. Add them on the Templates page."}</div>
+      )}
+    </div>
+  );
+}
+
 const WHEN = [["", "No date"], ["today", "Today"], ["tomorrow", "Tomorrow"]];
 const WORKED_ON = [["0", "Today"], ["-1", "Yesterday"]];
 
 /**
  * The small window that Ctrl+Shift+Space opens from any program. Enter adds, Escape closes.
- * It adds a task, or logs hours on the Hours page.
+ * It pastes a template where you were typing, adds a task, or logs hours on the Hours page.
+ * Settings picks the tab it opens on.
  */
 export default function QuickAdd() {
-  const [mode, setMode] = useState("task");
+  const [mode, setMode] = useState("templates");
+  const [picks, setPicks] = useState([]);
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState(0);
   const [title, setTitle] = useState("");
   const [duration, setDuration] = useState("");
   // The task types from the Hours page, kept up to date.
@@ -37,11 +91,18 @@ export default function QuickAdd() {
 
   useEffect(() => {
     document.body.classList.add("quick-add-body");
-    const stop = listen("quick-add-open", () => {
+    const loadPicks = () => invoke("picker_templates").then(setPicks).catch(() => {});
+    loadPicks();
+    invoke("quick_add_opens").then(setMode).catch(() => {});
+    const stop = listen("quick-add-open", (event) => {
+      setMode(event.payload ?? "task");
       setTitle("");
       setDuration("");
+      setQuery("");
+      setChosen(0);
       setError("");
-      input.current?.focus();
+      loadPicks();
+      setTimeout(() => input.current?.focus());
     });
     // Clicking another window puts the box away. The window's own focus event doesn't
     // always arrive on Windows, but the page's does.
@@ -56,9 +117,21 @@ export default function QuickAdd() {
   const close = () => invoke("hide_quick_add");
 
   function choose(next) {
+    if (next !== mode) invoke("quick_add_place", { near: next === "templates" });
     setMode(next);
     setError("");
     setTimeout(() => input.current?.focus());
+  }
+
+  const shown = rankPicks(picks, query).slice(0, 50);
+
+  async function pick(template) {
+    if (!template) return;
+    try {
+      await invoke("use_template", { id: template.id });
+    } catch (e) {
+      setError(String(e));
+    }
   }
 
   async function logHours() {
@@ -78,6 +151,7 @@ export default function QuickAdd() {
 
   async function submit(event) {
     event.preventDefault();
+    if (mode === "templates") return pick(shown[chosen]);
     if (mode === "hours") return logHours();
     const name = title.trim();
     if (!name || saving) return;
@@ -96,8 +170,12 @@ export default function QuickAdd() {
   }
 
   return (
-    <form className="quick-add" onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && close()}>
-      {mode === "task" ? (
+    <form className={mode === "templates" ? "quick-add picking" : "quick-add"} onSubmit={submit}
+      onKeyDown={(e) => e.key === "Escape" && close()}>
+      {mode === "templates" ? (
+        <TemplatePicker picks={shown} query={query} onQuery={(q) => { setQuery(q); setChosen(0); }}
+          chosen={Math.min(chosen, Math.max(shown.length - 1, 0))} onChoose={setChosen} onPick={pick} inputRef={input} />
+      ) : mode === "task" ? (
         <div className="quick-add-line">
           <input ref={input} autoFocus className="title-input" aria-label="New task name" placeholder="Add a task"
             maxLength={500} value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -120,13 +198,14 @@ export default function QuickAdd() {
         </div>
       )}
       <div className="quick-add-foot">
-        <div className="modes" role="group" aria-label="Add">
+        <div className="modes" role="group" aria-label="Show">
+          <button type="button" className="quiet" aria-pressed={mode === "templates"} onClick={() => choose("templates")}>Templates</button>
           <button type="button" className="quiet" aria-pressed={mode === "task"} onClick={() => choose("task")}>Task</button>
           <button type="button" className="quiet" aria-pressed={mode === "hours"} onClick={() => choose("hours")}>Hours</button>
         </div>
         {error
           ? <div className="error" role="alert">{error}</div>
-          : <div className="muted">Enter adds it to Redflow. Esc closes.</div>}
+          : <div className="muted">{mode === "templates" ? "Enter pastes it. Esc closes." : "Enter adds it to Redflow. Esc closes."}</div>}
       </div>
     </form>
   );

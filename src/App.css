@@ -773,3 +773,17 @@ li form.row { flex-wrap: wrap; }
 .toolbar .template-variables { min-height: 32px; height: 32px; padding: 0 8px; }
 .template-fields select { max-width: 200px; }
 .template-list li:first-child { border-top: 0; }
+
+/* The Templates tab of the quick add window, and the template question window. */
+.quick-add.picking { align-content: stretch; grid-template-rows: minmax(0, 1fr) auto; padding: 14px 16px; }
+.picker { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.picker .title-input { flex: none; }
+.picker-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.picker-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 0; border-radius: 6px; cursor: pointer; }
+.picker-list li[aria-selected="true"] { background: var(--soft); }
+.picker-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.picker-group { margin-left: auto; font-size: 12px; }
+.picker-text, .picker-top > span:not(.picker-group) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-text { font-size: 12px; }
+.picker-empty { padding: 8px; }
+.question-label { font-weight: 600; overflow-wrap: anywhere; }
