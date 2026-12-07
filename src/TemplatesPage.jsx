@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ConfirmDelete, useRowMode } from "./rows";
 import TextEditor from "./TextEditor";
+import { EmojiCard, SettingsCard, TemplatesSwitch, useTemplateSettings } from "./TemplateSettings";
 
 const SAVE_DELAY = 500;
 
@@ -367,9 +368,11 @@ export default function TemplatesPage({ onError }) {
   const [open, setOpen] = useState(null); // null, or { key, id } — a new template has no id yet
   const [file, setFile] = useState(null);
   const [message, setMessage] = useState("");
+  const [panel, setPanel] = useState(null); // null, "settings" or "emoji"
+  const [settings, saveSettings] = useTemplateSettings(onError);
   const newButton = useRef(null);
 
-  if (!library) return <div className="muted">Loading templates…</div>;
+  if (!library || !settings) return <div className="muted">Loading templates…</div>;
 
   const { groups, templates } = library;
   const text = filter.trim().toLowerCase();
@@ -415,7 +418,17 @@ export default function TemplatesPage({ onError }) {
           title={group === "all" && !text ? "Save all templates to a file" : "Save the templates shown to a file"}>
           Export
         </button>
+        <button className="secondary" aria-pressed={panel === "emoji"} onClick={() => setPanel(panel === "emoji" ? null : "emoji")}>Emoji</button>
+        <button className="secondary" aria-pressed={panel === "settings"} onClick={() => setPanel(panel === "settings" ? null : "settings")}>Settings</button>
+        <TemplatesSwitch on={settings.on} onChange={(on) => saveSettings({ on }).catch((e) => onError(String(e)))} />
       </div>
+      {!settings.on && (
+        <div className="template-off" role="status">
+          Templates are off on this PC, so keywords and emoji stay as you type them. The picker still works.
+        </div>
+      )}
+      {panel === "settings" && <SettingsCard settings={settings} onSave={saveSettings} onClose={() => setPanel(null)} />}
+      {panel === "emoji" && <EmojiCard settings={settings} onClose={() => setPanel(null)} />}
       {message && <div className="muted" role="status">{message}</div>}
       <GroupChips groups={groups} total={templates.length} chosen={group} onChoose={setGroup} onError={onError} />
       {file && (

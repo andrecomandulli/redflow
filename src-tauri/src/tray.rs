@@ -22,13 +22,30 @@ pub fn hide_on_close(window: &Window, event: &WindowEvent) {
     }
 }
 
+/// The tray item that turns templates on and off.
+pub struct TemplatesItem(MenuItem<tauri::Wry>);
+
+/// Shows whether templates are on in the tray menu.
+pub fn templates_on(app: &AppHandle, on: bool) {
+    if let Some(item) = app.try_state::<TemplatesItem>() {
+        let _ = item.0.set_text(if on { "Turn templates off" } else { "Turn templates on" });
+    }
+}
+
 pub fn create(app: &App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Redflow", true, None::<&str>)?;
     let quick = MenuItem::with_id(app, "quick-add", "Quick add a task", true, None::<&str>)?;
     let shift = MenuItem::with_id(app, "shift", "Start shift", true, None::<&str>)?;
+    let templates = MenuItem::with_id(app, "templates", "Turn templates off", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quick, &shift, &quit])?;
+    // Templates type into other apps on Windows only.
+    let menu = if cfg!(windows) {
+        Menu::with_items(app, &[&open, &quick, &shift, &templates, &quit])?
+    } else {
+        Menu::with_items(app, &[&open, &quick, &shift, &quit])?
+    };
     app.manage(crate::shift_timer::TrayItem(shift));
+    app.manage(TemplatesItem(templates));
 
     let mut tray = TrayIconBuilder::new()
         .tooltip("Redflow")
@@ -38,6 +55,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
             "open" => show_window(app),
             "quick-add" => crate::quick_add::show(app, Some("task")),
             "shift" => crate::shift_timer::toggle_from_tray(app),
+            "templates" => crate::templates::switch(app),
             "quit" => app.exit(0),
             _ => {}
         })

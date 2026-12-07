@@ -767,7 +767,7 @@ li form.row { flex-wrap: wrap; }
 .template-replace { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; padding: 0; margin: 0; }
 .template-replace legend { margin-bottom: 4px; }
 .template-replace label { display: inline-flex; align-items: center; gap: 6px; }
-.template-filter, .template-fields input, .template-fields select, .template-import select, .toolbar .template-variables {
+.template-filter, .template-fields input, .template-fields select, .template-import select, .toolbar .template-variables, .template-emoji input[type="search"], .template-settings textarea {
   min-height: 40px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; background: var(--field); color: var(--text);
 }
 .toolbar .template-variables { min-height: 32px; height: 32px; padding: 0 8px; }
@@ -787,3 +787,18 @@ li form.row { flex-wrap: wrap; }
 .picker-text { font-size: 12px; }
 .picker-empty { padding: 8px; }
 .question-label { font-weight: 600; overflow-wrap: anywhere; }
+.template-off { padding: 10px 12px; border-radius: 8px; background: var(--raised); font-size: 14px; }
+.template-settings textarea { width: 100%; max-width: 520px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+.template-apps { display: flex; flex-direction: column; gap: 4px; }
+.template-apps > label { font-size: 14px; }
+.template-check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.template-delimiter { width: 70px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.template-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.template-recent button { padding: 2px 8px; font-size: 13px; }
+.template-emoji { max-width: 760px; }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px; max-height: 50vh; overflow: auto; list-style: none; margin: 0; padding: 0; }
+.emoji-grid button { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 6px; }
+.emoji-glyph { font-size: 22px; line-height: 1; }
+.emoji-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.template-emoji input[type="search"] { max-width: 360px; }
+.template-settings textarea { padding: 8px 12px; }

@@ -68,6 +68,76 @@ pub fn set_entries(entries: Vec<Entry>) {
     }
 }
 
+/// When templates and emoji work, set from the Templates page's settings.
+#[derive(Debug, Clone)]
+pub struct Rules {
+    /// Templates (and emoji) work at all.
+    pub on: bool,
+    pub emoji: bool,
+    /// What goes before and after an emoji's name, like `:` and `:`.
+    pub left: String,
+    pub right: String,
+    /// Apps (file names, `*` and `?` allowed) where nothing is swapped in.
+    pub off_in: Vec<String>,
+    /// Apps where emoji aren't swapped in.
+    pub emoji_off_in: Vec<String>,
+}
+
+static RULES: RwLock<Rules> = RwLock::new(Rules {
+    on: true,
+    emoji: false,
+    left: String::new(),
+    right: String::new(),
+    off_in: Vec::new(),
+    emoji_off_in: Vec::new(),
+});
+/// The apps typed in lately, newest first, to offer on the Templates page.
+static RECENT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+const RECENT_KEPT: usize = 8;
+
+pub fn set_rules(rules: Rules) {
+    if let Ok(mut kept) = RULES.write() {
+        *kept = rules;
+    }
+}
+
+pub fn recent_apps() -> Vec<String> {
+    RECENT.lock().map(|r| r.clone()).unwrap_or_default()
+}
+
+/// The file name of the app that owns a window, like `notepad.exe`.
+fn app_name(window: isize) -> Option<String> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    };
+    unsafe {
+        let mut process = 0u32;
+        GetWindowThreadProcessId(HWND(window as *mut _), Some(&mut process));
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+        let mut buffer = [0u16; 1024];
+        let mut size = buffer.len() as u32;
+        let done = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, windows::core::PWSTR(buffer.as_mut_ptr()), &mut size);
+        let _ = CloseHandle(handle);
+        done.ok()?;
+        let path = String::from_utf16_lossy(&buffer[..size as usize]);
+        path.rsplit(['\\', '/']).next().map(str::to_string)
+    }
+}
+
+fn listed(list: &[String], app: &str) -> bool {
+    list.iter().any(|pattern| expander::app_matches(pattern, app))
+}
+
+fn note_recent(window: isize) {
+    let Some(app) = app_name(window) else { return };
+    if let Ok(mut recent) = RECENT.lock() {
+        recent.retain(|a| !a.eq_ignore_ascii_case(&app));
+        recent.insert(0, app);
+        recent.truncate(RECENT_KEPT);
+    }
+}
+
 struct Job {
     entry: Entry,
     /// The window the keyword was typed in, or the picker opened from.
@@ -88,6 +158,7 @@ pub fn start(app: AppHandle) {
         let owner = clipboard_owner();
         for job in receive {
             put_in(owner, job);
+            let_go_of_held();
             BUSY.store(false, Ordering::SeqCst);
         }
     });
@@ -143,23 +214,117 @@ unsafe extern "system" fn on_mouse(code: i32, wparam: WPARAM, lparam: LPARAM) ->
 unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 && matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
         let key = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        if key.dwExtraInfo != MARK && !BUSY.load(Ordering::SeqCst) {
-            key_down(key.vkCode as u16, key.scanCode);
+        if key.dwExtraInfo != MARK {
+            if hold(key.vkCode as u16, key.scanCode) {
+                // Typed again later, after the keyword is swapped.
+                return LRESULT(1);
+            }
+            if !BUSY.load(Ordering::SeqCst) {
+                key_down(key.vkCode as u16, key.scanCode);
+            }
         }
     }
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
+// --- Keys typed while a keyword is swapped -------------------------------------------------
+//
+// A fast typist's next letters would reach the app while the keyword is still being erased,
+// and get erased instead of it. So from the moment a keyword is found until it's swapped,
+// new key presses are held back and typed right after. Not in Redflow's own windows (the
+// question window), not shortcuts, and never for longer than HOLD_LONGEST.
+
+const HOLD_LONGEST: Duration = Duration::from_secs(3);
+/// When holding keys back started, while it lasts.
+static HOLDING: Mutex<Option<Instant>> = Mutex::new(None);
+static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+
+enum Held {
+    Text(String),
+    Key(u16),
+}
+
+fn start_holding() {
+    if let Ok(mut holding) = HOLDING.lock() {
+        *holding = Some(Instant::now());
+    }
+}
+
+/// Holds a key press back, if keys are being held. True if it was.
+fn hold(vk: u16, scan: u32) -> bool {
+    let holding = HOLDING.lock().ok().and_then(|h| *h).is_some_and(|since| since.elapsed() < HOLD_LONGEST);
+    if !holding {
+        return false;
+    }
+    let (window, own) = front_window();
+    let modifier = matches!(vk, 0x10..=0x12 | 0xA0..=0xA5 | 0x5B | 0x5C | 0x14);
+    let shortcut = (pressed(0x11) != pressed(0x12)) || pressed(0x5B) || pressed(0x5C);
+    if own || modifier || shortcut {
+        return false;
+    }
+    let held = match vk {
+        0x08 | 0x09 | 0x0D | 0x1B | 0x21..=0x28 | 0x2E => Held::Key(vk),
+        _ => {
+            let text = text_of(vk, scan, window);
+            if text.is_empty() {
+                return false;
+            }
+            Held::Text(text)
+        }
+    };
+    HELD.lock().map(|mut keys| keys.push(held)).is_ok()
+}
+
+/// Stops holding keys back and types the ones held, in order.
+fn let_go_of_held() {
+    if let Ok(mut holding) = HOLDING.lock() {
+        *holding = None;
+    }
+    let held: Vec<Held> = HELD.lock().map(|mut keys| std::mem::take(&mut *keys)).unwrap_or_default();
+    for key in held {
+        match key {
+            Held::Key(vk) => tap(vk, 1),
+            Held::Text(text) => type_text(&text),
+        }
+    }
+}
+
+/// Types text as characters, whatever the keyboard layout.
+fn type_text(text: &str) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::KEYEVENTF_UNICODE;
+    let unit = |c: u16, up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(0),
+                wScan: c,
+                dwFlags: if up { KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } else { KEYEVENTF_UNICODE },
+                time: 0,
+                dwExtraInfo: MARK,
+            },
+        },
+    };
+    let inputs: Vec<INPUT> = text.encode_utf16().flat_map(|c| [unit(c, false), unit(c, true)]).collect();
+    if !inputs.is_empty() {
+        send(&inputs);
+    }
+}
+
 fn key_down(vk: u16, scan: u32) {
     let (window, own) = front_window();
-    TYPED.with(|t| {
+    let switched = TYPED.with(|t| {
         let mut t = t.borrow_mut();
-        if t.1 != window.0 as isize {
+        let switched = t.1 != window.0 as isize;
+        if switched {
             *t = (String::new(), window.0 as isize);
         }
+        switched
     });
     if own {
         return forget_typed();
+    }
+    if switched {
+        note_recent(window.0 as isize);
     }
     match vk {
         // Shift, Ctrl, Alt and the Windows keys alone change nothing yet.
@@ -180,6 +345,11 @@ fn key_down(vk: u16, scan: u32) {
         // A shortcut, not typing (Ctrl and Alt together are AltGr, which types).
         return forget_typed();
     }
+    push(&text_of(vk, scan, window));
+}
+
+/// The characters a key types in a window, with the keys held now and its keyboard layout.
+fn text_of(vk: u16, scan: u32, window: HWND) -> String {
     let mut state = [0u8; 256];
     for vk in [0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5] {
         if pressed(vk) {
@@ -195,10 +365,10 @@ fn key_down(vk: u16, scan: u32) {
         let mut buffer = [0u16; 8];
         // Flag 4 leaves the keyboard's state alone, so accents still work in the app.
         let n = ToUnicodeEx(u32::from(vk), scan, &state, &mut buffer, 4, Some(layout));
-        if n > 0 {
-            let text: String = String::from_utf16_lossy(&buffer[..n as usize]).chars().filter(|c| !c.is_control()).collect();
-            push(&text);
+        if n <= 0 {
+            return String::new();
         }
+        String::from_utf16_lossy(&buffer[..n as usize]).chars().filter(|c| !c.is_control()).collect()
     }
 }
 
@@ -213,14 +383,33 @@ fn push(text: &str) {
         if extra > 0 {
             t.0 = t.0.chars().skip(extra).collect();
         }
-        let entries = ENTRIES.read().ok()?;
-        let entry = expander::find(&t.0, &entries)?.clone();
+        let rules = RULES.read().ok()?;
+        if !rules.on {
+            return None;
+        }
+        let template = ENTRIES.read().ok().and_then(|entries| expander::find(&t.0, &entries).cloned());
+        let emoji = || {
+            let (keyword, emoji) = crate::emoji::find(&t.0, &rules.left, &rules.right, crate::emoji::lookup)?;
+            Some(Entry { keyword, body: emoji.to_string(), html: None, loose: true, enabled: true })
+        };
+        let (entry, is_emoji) = match template {
+            Some(entry) => (entry, false),
+            None if rules.emoji => (emoji()?, true),
+            None => return None,
+        };
+        // Only now, when something would go in, look at which app this is.
+        let app = app_name(t.1).unwrap_or_default();
+        if listed(&rules.off_in, &app) || (is_emoji && listed(&rules.emoji_off_in, &app)) {
+            return None;
+        }
         Some((entry, t.1))
     });
     if let Some((entry, window)) = found {
         forget_typed();
         BUSY.store(true, Ordering::SeqCst);
+        start_holding();
         if JOBS.get().is_none_or(|jobs| jobs.send(Job { entry, window, erase: true }).is_err()) {
+            let_go_of_held();
             BUSY.store(false, Ordering::SeqCst);
         }
     }
@@ -310,6 +499,8 @@ fn put_in(owner: HWND, job: Job) {
             Step::Back(n) => tap(0x25, n as u32),
         }
     }
+    // What was typed meanwhile goes in after the template (before the clipboard is put back).
+    let_go_of_held();
     if let Some(saved) = saved {
         thread::sleep(PASTE_SETTLE);
         restore_clipboard(owner, &saved);

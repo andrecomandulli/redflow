@@ -486,9 +486,43 @@ pub fn format_time(t: &Time, format: &str) -> String {
     out
 }
 
+/// Whether an app's file name (like `KeePass.exe`) matches a line of an app list: the same
+/// name whatever the case, where `*` stands for any letters and `?` for one. A line
+/// without ".exe" or a wildcard also matches the name with ".exe" after it.
+pub fn app_matches(pattern: &str, app: &str) -> bool {
+    let pattern = pattern.trim().to_lowercase();
+    let app = app.to_lowercase();
+    if pattern.is_empty() {
+        return false;
+    }
+    let plain = !pattern.contains(['*', '?', '.']);
+    wildcard(&pattern.chars().collect::<Vec<_>>(), &app.chars().collect::<Vec<_>>())
+        || (plain && app == format!("{pattern}.exe"))
+}
+
+fn wildcard(pattern: &[char], text: &[char]) -> bool {
+    match pattern.split_first() {
+        None => text.is_empty(),
+        Some(('*', rest)) => (0..=text.len()).any(|skip| wildcard(rest, &text[skip..])),
+        Some(('?', rest)) => !text.is_empty() && wildcard(rest, &text[1..]),
+        Some((c, rest)) => text.first() == Some(c) && wildcard(rest, &text[1..]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_lists_match_file_names() {
+        assert!(app_matches("keepass.exe", "KeePass.exe"));
+        assert!(app_matches("KeePass", "keepass.exe"));
+        assert!(app_matches("*pass*", "KeePassXC.exe"));
+        assert!(app_matches("note?ad.exe", "notepad.exe"));
+        assert!(!app_matches("keepass", "keepassxc.exe"));
+        assert!(!app_matches("", "notepad.exe"));
+        assert!(!app_matches("word.exe", "winword.exe"));
+    }
 
     fn entry(keyword: &str, body: &str, loose: bool) -> Entry {
         Entry { keyword: keyword.into(), body: body.into(), html: None, loose, enabled: true }

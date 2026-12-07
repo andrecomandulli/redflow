@@ -415,6 +415,118 @@ fn changed(app: &AppHandle) {
     }
 }
 
+// --- Settings, kept on each PC -----------------------------------------------------------
+
+const SETTINGS_KEY: &str = "templates_settings";
+const MAX_DELIMITER: usize = 5;
+const MAX_APPS: usize = 100;
+
+/// The on/off switch, emoji and the app lists, from the Templates page.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TemplateSettings {
+    pub on: bool,
+    pub emoji: bool,
+    pub left: String,
+    pub right: String,
+    /// Apps where nothing is swapped in.
+    pub off_in: Vec<String>,
+    /// Apps where emoji aren't swapped in.
+    pub emoji_off_in: Vec<String>,
+}
+
+impl Default for TemplateSettings {
+    fn default() -> Self {
+        Self { on: true, emoji: true, left: ":".into(), right: ":".into(), off_in: Vec::new(), emoji_off_in: Vec::new() }
+    }
+}
+
+/// Trims the lists (one app per line, no repeats) and checks the emoji delimiters.
+fn tidy_settings(mut settings: TemplateSettings) -> Result<TemplateSettings, String> {
+    let tidy_list = |list: Vec<String>| -> Vec<String> {
+        let mut kept: Vec<String> = Vec::new();
+        for app in list.iter().map(|a| a.trim()).filter(|a| !a.is_empty()) {
+            if !kept.iter().any(|k| k.eq_ignore_ascii_case(app)) {
+                kept.push(app.to_string());
+            }
+        }
+        kept.truncate(MAX_APPS);
+        kept
+    };
+    settings.off_in = tidy_list(settings.off_in);
+    settings.emoji_off_in = tidy_list(settings.emoji_off_in);
+    settings.left = settings.left.trim().to_string();
+    settings.right = settings.right.trim().to_string();
+    for delimiter in [&settings.left, &settings.right] {
+        if delimiter.is_empty() || delimiter.chars().count() > MAX_DELIMITER {
+            return Err(format!("Emoji need 1 to {MAX_DELIMITER} characters before and after the name."));
+        }
+        if delimiter.chars().any(|c| c.is_alphanumeric() || c == '_' || c.is_whitespace()) {
+            return Err("Use symbols (like : or ;) before and after emoji names, not letters, numbers or spaces.".into());
+        }
+    }
+    Ok(settings)
+}
+
+pub fn read_settings(app: &AppHandle) -> TemplateSettings {
+    crate::local(app, |conn| crate::settings::get(conn, SETTINGS_KEY).map_err(|e| e.to_string()))
+        .ok()
+        .flatten()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Hands the settings to the keyboard watcher and the tray menu.
+pub fn apply_settings(app: &AppHandle) {
+    let settings = read_settings(app);
+    #[cfg(windows)]
+    crate::typing::set_rules(crate::typing::Rules {
+        on: settings.on,
+        emoji: settings.emoji,
+        left: settings.left.clone(),
+        right: settings.right.clone(),
+        off_in: settings.off_in.clone(),
+        emoji_off_in: settings.emoji_off_in.clone(),
+    });
+    #[cfg(desktop)]
+    crate::tray::templates_on(app, settings.on);
+    let _ = app.emit("template-settings-changed", settings);
+}
+
+fn save_settings(app: &AppHandle, settings: TemplateSettings) -> Result<TemplateSettings, String> {
+    let settings = tidy_settings(settings)?;
+    let text = serde_json::to_string(&settings).map_err(|e| e.to_string())?;
+    crate::local(app, |conn| crate::settings::set(conn, SETTINGS_KEY, Some(&text)).map_err(|e| e.to_string()))?;
+    apply_settings(app);
+    Ok(settings)
+}
+
+/// Turns templates on or off (the tray menu's item).
+pub fn switch(app: &AppHandle) {
+    let mut settings = read_settings(app);
+    settings.on = !settings.on;
+    let _ = save_settings(app, settings);
+}
+
+#[tauri::command]
+pub fn template_settings(app: AppHandle) -> TemplateSettings {
+    read_settings(&app)
+}
+
+#[tauri::command]
+pub fn set_template_settings(app: AppHandle, settings: TemplateSettings) -> Result<TemplateSettings, String> {
+    save_settings(&app, settings)
+}
+
+/// The apps typed in lately (newest first), to add to a list with one click.
+#[tauri::command]
+pub fn recent_apps() -> Vec<String> {
+    #[cfg(windows)]
+    return crate::typing::recent_apps();
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
 /// Keeps the typing watcher's templates ready on this PC: loaded at start, after each change
 /// and every few minutes (for changes made on another PC), with a copy in the app's folder so
 /// templates work at once, and offline. The copy is removed when the person signs out.
@@ -496,6 +608,7 @@ pub mod ready {
                 keep(library);
             }
         }
+        super::apply_settings(&app);
         crate::typing::start(app.clone());
         std::thread::spawn(move || loop {
             refresh(&app);
@@ -728,6 +841,25 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_are_tidied_and_checked() {
+        let given = TemplateSettings {
+            off_in: vec![" KeePass.exe ".into(), "".into(), "keepass.exe".into(), "*bank*".into()],
+            left: " : ".into(),
+            ..Default::default()
+        };
+        let tidy = tidy_settings(given).unwrap();
+        assert_eq!(tidy.off_in, vec!["KeePass.exe", "*bank*"]);
+        assert_eq!(tidy.left, ":");
+        for (left, right) in [("", ":"), (":", "abc"), ("::::::", ":"), (": :", ":")] {
+            let settings = TemplateSettings { left: left.into(), right: right.into(), ..Default::default() };
+            assert!(tidy_settings(settings).is_err(), "{left} {right}");
+        }
+        // Saved settings missing newer fields still load, with the defaults.
+        let old: TemplateSettings = serde_json::from_str(r#"{"on":false}"#).unwrap();
+        assert!(!old.on && old.emoji && old.left == ":");
+    }
 
     fn test_db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
