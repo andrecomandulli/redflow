@@ -736,3 +736,40 @@ li form.row { flex-wrap: wrap; }
 .gate-mismatch td { color: var(--highlight); font-weight: 600; }
 .gate-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; }
 .gate-confirm p { flex-basis: 100%; }
+
+/* Templates */
+.templates { display: flex; flex-direction: column; gap: 14px; }
+.template-top { gap: 8px; }
+.template-filter { flex: 1; min-width: 180px; max-width: 360px; }
+.template-groups { display: flex; flex-direction: column; gap: 8px; }
+.template-groups .modes { flex-wrap: wrap; }
+.template-list li.off { opacity: 0.55; }
+.template-key { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; padding: 1px 5px; border-radius: 5px; background: var(--raised); }
+.template-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.template-editor { max-width: none; display: flex; flex-direction: column; gap: 12px; }
+.template-editor .tiptap { min-height: 30vh; }
+.template-fields { display: flex; flex-wrap: wrap; gap: 10px; }
+.template-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.template-name { flex: 1; min-width: 160px; }
+.template-keyword { width: 150px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.template-keyword[aria-invalid="true"] { border-color: var(--danger); }
+.template-problem { color: var(--danger); font-size: 13px; }
+.template-options { gap: 10px; }
+.template-options .note-status { margin-left: auto; }
+.template-switch { display: inline-flex; align-items: center; gap: 8px; }
+.template-switch[aria-checked="true"] .switch-track { background: var(--accent); }
+.template-switch[aria-checked="true"] .switch-knob { transform: translateX(14px); }
+.template-hint { margin: 0; font-size: 13px; }
+.toolbar .template-variables { margin-left: auto; height: 32px; max-width: 240px; font-size: 13px; }
+.template-import { max-width: 560px; display: flex; flex-direction: column; gap: 10px; }
+.template-import h2 { font-size: 16px; }
+.template-skipped { margin: 6px 0 0 18px; list-style: disc; font-size: 13px; color: var(--muted); }
+.template-replace { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; padding: 0; margin: 0; }
+.template-replace legend { margin-bottom: 4px; }
+.template-replace label { display: inline-flex; align-items: center; gap: 6px; }
+.template-filter, .template-fields input, .template-fields select, .template-import select, .toolbar .template-variables {
+  min-height: 40px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; background: var(--field); color: var(--text);
+}
+.toolbar .template-variables { min-height: 32px; height: 32px; padding: 0 8px; }
+.template-fields select { max-width: 200px; }
+.template-list li:first-child { border-top: 0; }

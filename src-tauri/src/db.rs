@@ -251,6 +251,10 @@ pub fn migrate(conn: &Connection) -> Result<()> {
              COMMIT;",
         )?;
     }
+    if version < 15 {
+        // Templates and their groups (kept online; here for copies and backups).
+        conn.execute_batch(&format!("BEGIN; {} PRAGMA user_version = 15; COMMIT;", crate::templates::TABLES))?;
+    }
     Ok(())
 }
 

@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager};
 const MOVED_KEY: &str = "moved_online";
 
 /// What is sent, table by table, with times as "YYYY-MM-DD HH:MM:SS" in UTC.
-const TABLES: [(&str, &str); 11] = [
+const TABLES: [(&str, &str); 13] = [
     ("projects", "SELECT id, name, datetime(created_at) AS created_at, datetime(archived_at) AS archived_at FROM projects"),
     ("tasks", "SELECT id, title, datetime(created_at) AS created_at, datetime(completed_at) AS completed_at, priority,
                due_date, project_id, repeat, repeat_day, repeat_of, repeat_until, seasonal FROM tasks"),
@@ -29,6 +29,9 @@ const TABLES: [(&str, &str); 11] = [
     ("pay_issues", "SELECT id, cycle_id, date_noticed, issue_type, amount_cents, status, resolution_notes FROM pay_issues"),
     // The database keeps only the choices that follow the person.
     ("settings", "SELECT key, value FROM settings"),
+    ("template_groups", "SELECT id, name, position FROM template_groups"),
+    ("templates", "SELECT id, group_id, keyword, name, body, html, loose, enabled, datetime(created_at) AS created_at,
+                   datetime(updated_at) AS updated_at FROM templates"),
 ];
 
 /// The numbers compared after the move. Each works on the local file and on an online copy.

@@ -18,9 +18,9 @@ const UNCLEAR: &str = "Redflow online sent an answer it doesn't understand. Try 
 const GONE: &str = "It no longer exists.";
 
 /// Every table kept online, in an order where each comes after the ones it links to.
-pub const ALL: [&str; 11] = [
+pub const ALL: [&str; 13] = [
     "projects", "tasks", "task_steps", "notes", "task_types", "pay_cycles", "time_entries",
-    "invoice_lines", "rate_changes", "pay_issues", "settings",
+    "invoice_lines", "rate_changes", "pay_issues", "settings", "template_groups", "templates",
 ];
 
 /// Runs online work away from the window, so the app stays responsive while it waits.
@@ -44,6 +44,12 @@ pub fn get<T: DeserializeOwned>(account: &Account, path: &str) -> Result<T, Stri
 /// Adds a row to one of the person's tables.
 pub fn insert(account: &Account, table: &str, row: Value) -> Result<(), String> {
     understand::<Value>(account.rest_with("POST", table, Some(&row), "return=minimal")?).map(|_| ())
+}
+
+/// Adds a row to one of the person's tables and returns its new id.
+pub fn insert_returning_id(account: &Account, table: &str, row: Value) -> Result<i64, String> {
+    let rows: Vec<Value> = understand(account.rest_with("POST", &format!("{table}?select=id"), Some(&row), "return=representation")?)?;
+    rows.first().and_then(|r| r["id"].as_i64()).ok_or_else(|| UNCLEAR.into())
 }
 
 /// Changes one row by id; says so when it is gone.
@@ -76,13 +82,24 @@ fn explain(status: u16, answer: &Value) -> String {
         Some("P0002") => GONE.into(),
         // Messages the database functions wrote for people, such as "Keep at least one task type."
         Some("P0001") => answer["message"].as_str().unwrap_or(UNCLEAR).into(),
-        Some("23505") => "A project with that name already exists.".into(),
+        Some("23505") => duplicate(answer["message"].as_str().unwrap_or_default()).into(),
         Some("23503") => "What it's linked to no longer exists.".into(),
         Some("PGRST301" | "PGRST303") => "You're signed out. Sign in again.".into(),
         _ => match answer["message"].as_str() {
             Some(message) => format!("Redflow online refused that: {message}"),
             None => format!("Redflow online had a problem ({status}). Try again later."),
         },
+    }
+}
+
+/// Which name is taken, from the rule the database names.
+fn duplicate(message: &str) -> &'static str {
+    if message.contains("templates_keyword") {
+        "Another template already uses that keyword."
+    } else if message.contains("template_groups_name") {
+        "A group with that name already exists."
+    } else {
+        "A project with that name already exists."
     }
 }
 
@@ -162,6 +179,10 @@ mod tests {
         assert_eq!(explain(409, &twice), "A project with that name already exists.");
         let worded = json!({ "code": "P0001", "message": "Keep at least one task type." });
         assert_eq!(explain(400, &worded), "Keep at least one task type.");
+        let keyword = json!({ "code": "23505", "message": "duplicate key value violates unique constraint \"templates_keyword_per_person\"" });
+        assert_eq!(explain(409, &keyword), "Another template already uses that keyword.");
+        let group = json!({ "code": "23505", "message": "duplicate key value violates unique constraint \"template_groups_name_per_person\"" });
+        assert_eq!(explain(409, &group), "A group with that name already exists.");
         let other = json!({ "code": "42501", "message": "permission denied" });
         assert_eq!(explain(403, &other), "Redflow online refused that: permission denied");
         assert_eq!(explain(502, &Value::Null), "Redflow online had a problem (502). Try again later.");
@@ -186,6 +207,10 @@ mod tests {
                              "local_rate": 56.25, "date_paid": null }],
             "time_entries": [{ "id": 1, "cycle_id": 9, "date": "2026-12-01", "task_type": "Meetings", "minutes": 90, "notes": "" }],
             "invoice_lines": [], "rate_changes": [], "pay_issues": [], "task_steps": [],
+            "template_groups": [{ "id": 2, "name": "Emails", "position": 0 }],
+            "templates": [{ "id": 8, "group_id": 2, "keyword": "/sig", "name": "Signature", "body": "Best",
+                            "html": "<p>Best</p>", "loose": true, "enabled": false,
+                            "created_at": "2026-12-01 10:00:00", "updated_at": "2026-12-02 10:00:00" }],
             "settings": [{ "key": "off_season", "value": "1" }]
         });
         let copy = copy_of(&answer, &ALL).unwrap();
@@ -200,6 +225,8 @@ mod tests {
         assert_eq!(types.iter().map(|t| (t.name.as_str(), t.uses)).collect::<Vec<_>>(), [("Meetings", 1)]);
         let report = crate::hours_store::report_on(&copy, "2026-12-04").unwrap();
         assert_eq!(report.totals.hours, 1.5);
+        let templates = crate::templates::library(&copy).unwrap();
+        assert_eq!((templates.groups[0].count, templates.templates[0].loose, templates.templates[0].enabled), (1, true, false));
         assert!(copy_of(&json!({ "tasks": [{ "bad name": 1 }] }), &["tasks"]).is_err());
     }
 

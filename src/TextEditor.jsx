@@ -3,18 +3,20 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import StarterKit from "@tiptap/starter-kit";
 
-const EXTENSIONS = [
-  StarterKit.configure({
-    heading: { levels: [2] },
-    link: false,
-    code: false,
-    codeBlock: false,
-    blockquote: false,
-    horizontalRule: false,
-  }),
-  TaskList,
-  TaskItem.configure({ nested: true }),
-  Placeholder.configure({ placeholder: "Write your note" }),
+const BASE = StarterKit.configure({
+  heading: { levels: [2] },
+  link: false,
+  code: false,
+  codeBlock: false,
+  blockquote: false,
+  horizontalRule: false,
+});
+
+/** Notes have checklists; templates don't, because other apps can't take them in. */
+const extensionsFor = (checklists, placeholder) => [
+  BASE,
+  ...(checklists ? [TaskList, TaskItem.configure({ nested: true })] : []),
+  Placeholder.configure({ placeholder }),
 ];
 
 const icon = (children) => (
@@ -38,6 +40,7 @@ const TOOLS = [
   ["Checklist", "taskList", (c) => c.toggleTaskList(),
     icon(<><path d="M9.5 5h6M9.5 13h6M2.5 5l1.3 1.3L6.5 3.5" /><rect x="2.5" y="11" width="4" height="4" rx="1" /></>)],
 ];
+const NO_CHECKLIST = TOOLS.filter(([, type]) => type !== "taskList");
 
 /** Turns text from before formatting existed into paragraphs. */
 function fromPlainText(body) {
@@ -50,7 +53,8 @@ function fromPlainText(body) {
   };
 }
 
-function initialContent({ body, content }) {
+function initialContent({ body, content, html }) {
+  if (html) return html;
   if (content) {
     try {
       return JSON.parse(content);
@@ -58,17 +62,17 @@ function initialContent({ body, content }) {
       // Falls back to the text without formatting.
     }
   }
-  return fromPlainText(body);
+  return fromPlainText(body ?? "");
 }
 
-function Toolbar({ editor }) {
+function Toolbar({ editor, tools, extra }) {
   const active = useEditorState({
     editor,
-    selector: () => Object.fromEntries(TOOLS.map(([, type]) => [type, editor.isActive(type)])),
+    selector: () => Object.fromEntries(tools.map(([, type]) => [type, editor.isActive(type)])),
   });
   return (
     <div className="toolbar" role="group" aria-label="Formatting">
-      {TOOLS.map(([name, type, command, label]) => (
+      {tools.map(([name, type, command, label]) => (
         <button
           key={name}
           type="button"
@@ -82,23 +86,35 @@ function Toolbar({ editor }) {
           {label}
         </button>
       ))}
+      {extra?.(editor)}
     </div>
   );
 }
 
-/** A text box with formatting. `values` is only read when the editor opens. */
-export default function TextEditor({ values, onChange }) {
+/**
+ * A text box with formatting. `values` is only read when the editor opens. Notes keep the
+ * editor's own form (`content`); with `html`, the text is kept as HTML instead, which other
+ * apps understand when it is pasted, and there are no checklists. `extra` adds controls to
+ * the toolbar, given the editor.
+ */
+export default function TextEditor({
+  values, onChange, html = false, label = "Note text", placeholder = "Write your note", extra,
+}) {
   const editor = useEditor({
-    extensions: EXTENSIONS,
+    extensions: extensionsFor(!html, placeholder),
     content: initialContent(values),
-    editorProps: { attributes: { role: "textbox", "aria-multiline": "true", "aria-label": "Note text" } },
-    onUpdate: ({ editor: e }) =>
-      onChange({ body: e.getText({ blockSeparator: "\n" }), content: JSON.stringify(e.getJSON()) }),
+    editorProps: { attributes: { role: "textbox", "aria-multiline": "true", "aria-label": label } },
+    onUpdate: ({ editor: e }) => {
+      const body = e.getText({ blockSeparator: "\n" });
+      onChange(html
+        ? { body, html: e.isEmpty ? null : e.getHTML() }
+        : { body, content: JSON.stringify(e.getJSON()) });
+    },
   });
 
   return (
     <div className="text-editor">
-      <Toolbar editor={editor} />
+      <Toolbar editor={editor} tools={html ? NO_CHECKLIST : TOOLS} extra={extra} />
       <EditorContent editor={editor} className="text-area" />
     </div>
   );

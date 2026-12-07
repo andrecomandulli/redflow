@@ -31,6 +31,7 @@ mod sticky;
 #[cfg(mobile)]
 use phone::sticky;
 mod task_types;
+mod templates;
 #[cfg(desktop)]
 mod tray;
 #[cfg(mobile)]
@@ -1001,6 +1002,16 @@ pub fn run() {
             task_types::move_task_type,
             task_types::remove_task_type,
             task_types::show_task_type,
+            templates::list_templates,
+            templates::add_template,
+            templates::update_template,
+            templates::delete_template,
+            templates::add_template_group,
+            templates::rename_template_group,
+            templates::delete_template_group,
+            templates::read_template_file,
+            templates::import_templates,
+            templates::export_templates,
             exchange::exchange_rate,
             exchange::set_exchange_pair,
             shift_timer::timer_status,

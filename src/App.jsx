@@ -12,6 +12,7 @@ import ProjectsPage, { Progress } from "./ProjectsPage";
 import SearchResults, { searchAll } from "./SearchResults";
 import SettingsPage from "./SettingsPage";
 import SummaryCards from "./SummaryCards";
+import TemplatesPage from "./TemplatesPage";
 import TaskRow from "./TaskRow";
 import { addDays } from "./calendar";
 import { weekStart } from "./week";
@@ -22,14 +23,14 @@ import { useUpdate } from "./useUpdate";
 import { UpdateNotice } from "./UpdatesCard";
 import {
   CalendarIcon, DashboardIcon, HoursIcon, Logo, NotesIcon, PlusIcon, ProjectIcon, ProjectsIcon, SearchIcon, SettingsIcon, TasksIcon,
-  WarningIcon,
+  TemplatesIcon, WarningIcon,
 } from "./icons";
 import "./App.css";
 
-const VIEWS = ["Dashboard", "My tasks", "Calendar", "Projects", "Notes", "Hours"];
+const VIEWS = ["Dashboard", "My tasks", "Calendar", "Projects", "Notes", "Hours", "Templates"];
 const ICONS = {
   Dashboard: DashboardIcon, "My tasks": TasksIcon, Calendar: CalendarIcon, Projects: ProjectsIcon, Notes: NotesIcon,
-  Hours: HoursIcon, Settings: SettingsIcon,
+  Hours: HoursIcon, Templates: TemplatesIcon, Settings: SettingsIcon,
 };
 
 function greeting(now) {
@@ -391,6 +392,7 @@ export default function App() {
         />
       );
     }
+    if (view === "Templates") return <TemplatesPage onError={setError} />;
     if (view === "Notes") {
       return (
         <NotesPage
@@ -424,6 +426,7 @@ export default function App() {
     if (view === "Calendar") return "Events, and tasks with a due date.";
     if (view === "Settings") return null;
     if (view === "Hours") return "Billing cycles run from the 9th to the 23rd and the 24th to the 8th.";
+    if (view === "Templates") return "Type a short keyword in any app, and it turns into the full text.";
     if (view === "Notes") return `${notes.length} ${notes.length === 1 ? "note" : "notes"}.`;
     return `${openTotal} open ${openTotal === 1 ? "task" : "tasks"}.`;
   }
