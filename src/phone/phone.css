@@ -180,3 +180,19 @@ body:has(.phone) { background: #1b1c20; }
 
 /* The PC draws a line between list rows; the phone's tiles and cards already separate them. */
 .phone li { border-top: 0; }
+.ph-check { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.ph-cycle-bar { display: flex; align-items: center; gap: 4px; margin: -6px -10px 0; }
+.ph-cycle-bar h2 { flex: 1; text-align: center; }
+.ph-cycle-bar .ph-icon-button { font-size: 26px; }
+.ph-cycle-bar .ph-icon-button:disabled { opacity: 0.3; }
+.ph-list-button { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 52px;
+  padding: 0 !important; text-align: left; border-top: 1px solid var(--line) !important; }
+.ph-links { display: flex; flex-direction: column; padding: 0 20px; border-radius: 20px; background: var(--ph-tile); }
+.ph-links .ph-list-button:first-child { border-top: 0 !important; }
+.ph-entries .ph-entry { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 0; text-align: left; }
+.ph-entries li:has(> .ph-entry) { padding: 0; }
+.ph-entries li.ph-entry { min-height: 60px; }
+.ph-entry.quiet { opacity: 0.55; }
+.ph-entry-side { display: grid; justify-items: end; gap: 2px; }
+.ph-badge.bad { color: var(--danger); }
+.ph-badge.wait { color: var(--warning); }

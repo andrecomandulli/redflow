@@ -1,6 +1,56 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ScreenHead } from "./parts";
+import { allowNotifications, scheduleReminders } from "./reminders";
+
+/** The daily reminder of today's tasks, as phone alarms that come even while Redflow is closed. */
+function Reminders({ onError }) {
+  const [choices, setChoices] = useState(null);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    invoke("reminder_choices").then(setChoices).catch((e) => onError(`Could not read the reminder settings. ${e}`));
+  }, []);
+
+  async function save(change) {
+    const next = { ...choices, ...change };
+    setChoices(next);
+    setNote("");
+    try {
+      if (next.taskTime && !(await allowNotifications())) {
+        setNote("Notifications are off for Redflow. Turn them on in the phone's Settings, under Apps, Redflow, Notifications.");
+      }
+      await invoke("save_reminder_choices", { choices: next });
+      await scheduleReminders();
+      onError("");
+    } catch (e) {
+      onError(`Could not save the reminder settings. ${e}`);
+    }
+  }
+
+  if (!choices) return null;
+  const on = choices.taskTime !== null;
+  return (
+    <section className="ph-tile" aria-labelledby="ph-reminders">
+      <h2 id="ph-reminders">Reminders</h2>
+      <button className="ph-switch-row" role="switch" aria-checked={on} onClick={() => save({ taskTime: on ? null : "09:00" })}>
+        <span className="ph-switch-text">
+          <span>Remind me of today's tasks</span>
+          <span className="ph-muted ph-small">Once a day, even when Redflow is closed.</span>
+        </span>
+        <span className="ph-switch" aria-hidden="true"><span /></span>
+      </button>
+      {on && (
+        <label className="ph-date picked">
+          <span>At</span>
+          <input type="time" required value={choices.taskTime} onChange={(e) => e.target.value && save({ taskTime: e.target.value })} />
+        </label>
+      )}
+      {note && <span className="ph-muted ph-small" role="status">{note}</span>}
+      <span className="ph-muted ph-small">Android may hold a reminder back a few minutes to save battery. Reminders before calendar events come with the calendar, later.</span>
+    </section>
+  );
+}
 
 /** A one-line form: a box and Save, with "Saved." or the problem under it. */
 function SaveField({ label, hint, initial, inputMode, maxLength, onSave }) {
@@ -29,7 +79,7 @@ function SaveField({ label, hint, initial, inputMode, maxLength, onSave }) {
   );
 }
 
-export default function SettingsScreen({ name, onName, offSeason, onOffSeason, hours, onBack }) {
+export default function SettingsScreen({ name, onName, offSeason, onOffSeason, hours, onBack, onOpen, onError }) {
   const [account, setAccount] = useState(null);
   const [version, setVersion] = useState("");
 
@@ -81,9 +131,13 @@ export default function SettingsScreen({ name, onName, offSeason, onOffSeason, h
         </button>
       </section>
 
-      <p className="ph-muted ph-small ph-hint">
-        Reminders, backups, Google Calendar and task types are set in Redflow on your PC.
-      </p>
+      <Reminders onError={onError} />
+
+      <section className="ph-links" aria-label="More settings">
+        <button className="ph-list-button" onClick={() => onOpen("kinds")}><span>Shift LOBs</span><span className="ph-muted">›</span></button>
+      </section>
+
+      <p className="ph-muted ph-small ph-hint">Backups and Google Calendar are set in Redflow on your PC.</p>
 
       <div className="ph-foot">
         {signedIn && <button className="ph-button outline danger-text wide" onClick={signOut}>Sign out</button>}

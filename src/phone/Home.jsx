@@ -57,7 +57,7 @@ function ShiftTile({ hours }) {
         <span className="ph-shift-state idle">{timer ? "Shift ended" : "Not on a shift"}</span>
       </div>
       <label className="ph-select-label">
-        <span className="ph-muted ph-small">Kind of shift</span>
+        <span className="ph-muted ph-small">Shift LOB</span>
         <select className="ph-select" value={type} disabled={Boolean(timer)} onChange={(e) => setPicked(e.target.value)}>
           {report.task_types.map((t) => <option key={t}>{t}</option>)}
         </select>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 108 108">
+  <!-- The front layer of Redflow's Android icon: the Bleed R on a clear background, sized for Android's
+       108-unit icon canvas, which phones crop to a circle or rounded square around the middle 66 units.
+       The crimson behind it is ic_launcher_background (#B3202F) in src-tauri/gen/android/.../values.
+       The leg still runs past the edge. See AGENTS.md for how to turn this into the icon files. -->
+  <g transform="translate(19.04 13.72) scale(0.76)">
+    <path d="M32 82V24h18a16 16 0 0 1 0 32H38M48 56c16 2 30 22 70 34" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

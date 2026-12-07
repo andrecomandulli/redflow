@@ -7,10 +7,12 @@ import { WarningIcon } from "../icons";
 import Home from "./Home";
 import TasksScreen from "./TasksScreen";
 import NotesScreen from "./NotesScreen";
-import HoursScreen, { LogSheet } from "./HoursScreen";
+import HoursScreen from "./HoursScreen";
+import { KindsScreen, PayIssuesScreen, RateChangesScreen } from "./HoursLists";
 import SettingsScreen from "./SettingsScreen";
 import { AddSheet, TaskSheet } from "./TaskSheets";
 import ShiftEnded from "./ShiftEnded";
+import { scheduleReminders } from "./reminders";
 import "./phone.css";
 
 const HOME = { name: "home" };
@@ -68,6 +70,24 @@ export default function PhoneApp() {
     hours.refresh().catch(() => {});
   }, [today]);
 
+  // The reminder alarms say what is due, so they are set again whenever the tasks change, and when the
+  // app comes back to the front (a new day, or changes made on the PC).
+  useEffect(() => {
+    if (tasks === null) return undefined;
+    const timer = setTimeout(() => scheduleReminders().catch(() => {}), 1500);
+    return () => clearTimeout(timer);
+  }, [tasks]);
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState !== "visible") return;
+      setNow(new Date());
+      refresh().catch(() => {});
+      hours.refresh().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, []);
+
   /** Opens a screen, or a sheet over the current one, as a new step Back can undo. */
   function open(next) {
     window.history.pushState(next, "");
@@ -75,6 +95,11 @@ export default function PhoneApp() {
     setError("");
   }
   const back = () => window.history.back();
+  /** Changes the current step instead of adding one, like moving to another pay cycle. */
+  function replace(next) {
+    window.history.replaceState(next, "");
+    setScreen(next);
+  }
   const openSheet = (sheet) => open({ ...screen, sheet });
 
   /** Runs one change and reloads. Returns whether it worked. */
@@ -116,10 +141,14 @@ export default function PhoneApp() {
             onOpen={(id) => open({ name: "notes", note: id ?? "new" })} onBack={back}
             onSaved={() => refresh().catch(() => {})} onError={setError} />
         );
-      case "hours": return <HoursScreen hours={hours} today={today} onBack={back} onLog={() => openSheet({ kind: "log" })} />;
+      case "hours": return <HoursScreen hours={hours} today={today} screen={screen} open={open} replace={replace} onBack={back} />;
+      case "rate-changes": return <RateChangesScreen hours={hours} screen={screen} open={open} onBack={back} />;
+      case "pay-issues": return <PayIssuesScreen hours={hours} screen={screen} open={open} onBack={back} />;
+      case "kinds": return <KindsScreen hours={hours} screen={screen} open={open} onBack={back} />;
       case "settings":
         return (
           <SettingsScreen name={name ?? ""} onName={setName} offSeason={offSeason} hours={hours} onBack={back}
+            onOpen={(next) => open({ name: next })} onError={setError}
             onOffSeason={() => change("set_off_season", { on: !offSeason }, "Could not change off season.")} />
         );
       default:
@@ -132,9 +161,8 @@ export default function PhoneApp() {
 
   function sheet() {
     const open_ = screen.sheet;
-    if (!open_) return null;
-    if (open_.kind === "add") return <AddSheet today={today} projects={projects} onAdd={actions.add} onClose={back} />;
-    if (open_.kind === "log") return <LogSheet hours={hours} today={today} onClose={back} />;
+    if (open_?.kind === "add") return <AddSheet today={today} projects={projects} onAdd={actions.add} onClose={back} />;
+    if (open_?.kind !== "task") return null;
     const task = all.find((t) => t.id === open_.id);
     if (!task) return null;
     return (

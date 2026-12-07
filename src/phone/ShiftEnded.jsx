@@ -35,7 +35,7 @@ function Review({ timer, report, change }) {
       </div>
       <div className="ph-field">
         <span className="ph-label">What was it?</span>
-        <div className="ph-chips" role="group" aria-label="Kind of shift">
+        <div className="ph-chips" role="group" aria-label="Shift LOB">
           {types.map((t) => (
             <button key={t} type="button" className={values.taskType === t ? "ph-chip strong" : "ph-chip"}
               aria-pressed={values.taskType === t} onClick={() => set({ taskType: t })}>{t}</button>

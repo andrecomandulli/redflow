@@ -633,6 +633,64 @@ async fn test_reminder(app: AppHandle) -> Result<(), String> {
     notify(&app, &reminder)
 }
 
+/// One day the phone wants the task reminder on, and when: an ISO time the phone worked out in its own time zone.
+#[derive(serde::Deserialize)]
+#[cfg_attr(desktop, allow(dead_code))]
+struct ReminderTime {
+    day: String,
+    at: String,
+}
+
+/// The phone's own alarms for the daily task reminder, so it comes even while Redflow is closed (a phone
+/// stops apps in the background). Replaces the ones set before; each says what is due that day, and a day
+/// with nothing due gets none. The phone calls this again whenever tasks change. Returns how many were set.
+#[cfg(mobile)]
+#[tauri::command]
+async fn schedule_phone_reminders(app: AppHandle, times: Vec<ReminderTime>) -> Result<usize, String> {
+    let ids: Vec<i32> = (0..PHONE_REMINDERS).map(|i| PHONE_REMINDER_ID + i).collect();
+    app.notification().cancel(ids).map_err(|e| e.to_string())?;
+    let times: Vec<ReminderTime> = times.into_iter().take(PHONE_REMINDERS as usize).collect();
+    let days: Vec<String> = times.iter().map(|t| t.day.clone()).collect();
+    let found = if account::ENABLED {
+        cloud::run(&app, move |online| {
+            let copy = cloud::snapshot(online, &["tasks", "settings"])?;
+            days.iter().map(|day| reminders::tasks_reminder(&copy, day)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        })
+        .await?
+    } else {
+        with_db(&app, |conn| days.iter().map(|day| reminders::tasks_reminder(conn, day)).collect())?
+    };
+    let mut set = 0;
+    for (i, (time, reminder)) in times.iter().zip(found).enumerate() {
+        let Some(reminder) = reminder else { continue };
+        let schedule = serde_json::from_value(json!({ "at": { "date": time.at, "allowWhileIdle": true } }))
+            .map_err(|e| format!("That reminder time isn't valid. {e}"))?;
+        app.notification()
+            .builder()
+            .id(PHONE_REMINDER_ID + i as i32)
+            .title(&reminder.title)
+            .body(&reminder.body)
+            .schedule(schedule)
+            .show()
+            .map_err(|e| e.to_string())?;
+        set += 1;
+    }
+    Ok(set)
+}
+
+/// A PC sends reminders itself while Redflow runs (send_reminders), so it sets no alarms.
+#[cfg(desktop)]
+#[tauri::command]
+async fn schedule_phone_reminders(_times: Vec<ReminderTime>) -> Result<usize, String> {
+    Ok(0)
+}
+
+/// The phone keeps a week of daily reminders ahead, under these notification ids.
+#[cfg(mobile)]
+const PHONE_REMINDER_ID: i32 = 7001;
+#[cfg(mobile)]
+const PHONE_REMINDERS: i32 = 7;
+
 #[tauri::command]
 fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
@@ -763,6 +821,8 @@ pub fn run() {
             // A phone reads the same online data, which the PC already backs up every day.
             #[cfg(desktop)]
             keep_daily_backups(app.handle().clone());
+            // A phone sets its own alarms instead (schedule_phone_reminders): this loop only runs while the app does.
+            #[cfg(desktop)]
             send_reminders(app.handle().clone());
             app.manage(updates::Pending::default());
             app.manage(exchange::Rates::default());
@@ -827,6 +887,7 @@ pub fn run() {
             reminder_choices,
             save_reminder_choices,
             test_reminder,
+            schedule_phone_reminders,
             quick_add_status,
             app_version,
             check_for_update,

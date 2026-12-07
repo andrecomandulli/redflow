@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { addDays } from "../calendar";
-import { repeatLabel } from "../dates";
 import Checklist from "../Checklist";
 import { EMPTY_TASK, PRIORITIES } from "../TaskFields";
 import { Chips, Sheet } from "./parts";
@@ -46,6 +45,39 @@ function ProjectPicker({ projects, value, onChange }) {
   );
 }
 
+/** Doesn't repeat, every (week)day, weekly or monthly, until a day if wanted. Weekly and monthly tasks
+ * count from their date, so picking one gives the task today's date if it had none. */
+function RepeatPicker({ today, values, onChange }) {
+  const set = (change) => onChange({ ...values, ...change });
+  const everyDay = ["daily", "weekdays"].includes(values.repeat) && !values.dueDate;
+  const pick = (repeat) => {
+    if (!repeat) set({ repeat: null, repeatUntil: null });
+    else if (["weekly", "monthly"].includes(repeat)) set({ repeat, dueDate: values.dueDate ?? today });
+    else set({ repeat });
+  };
+  return (
+    <div className="ph-field">
+      <span className="ph-label">Repeat</span>
+      <Chips label="Repeat" strong value={values.repeat ?? ""} onChange={pick}
+        options={[["", "Doesn't repeat"], ["daily", "Every day"], ["weekdays", "Weekdays"], ["weekly", "Weekly"], ["monthly", "Monthly"]]} />
+      {values.repeat && (
+        <label className={values.repeatUntil ? "ph-date picked" : "ph-date"}>
+          <span>Until</span>
+          <input type="date" max="9999-12-31" min={values.dueDate ?? undefined} value={values.repeatUntil ?? ""}
+            onChange={(e) => set({ repeatUntil: e.target.value || null })} />
+          {values.repeatUntil && <button type="button" className="ph-link" onClick={() => set({ repeatUntil: null })}>For good</button>}
+        </label>
+      )}
+      {everyDay && (
+        <label className="ph-check">
+          <input type="checkbox" checked={!!values.seasonal} onChange={(e) => set({ seasonal: e.target.checked })} />
+          <span>Pause in off season</span>
+        </label>
+      )}
+    </div>
+  );
+}
+
 /** A weekly or monthly task needs a date to count from: without one it stops repeating. */
 function withDate(values, dueDate) {
   if (!dueDate && ["weekly", "monthly"].includes(values.repeat)) return { ...values, dueDate, repeat: null, repeatUntil: null };
@@ -77,6 +109,7 @@ export function AddSheet({ today, projects, onAdd, onClose }) {
         </label>
         <WhenPicker today={today} value={values.dueDate} onChange={(dueDate) => setValues(withDate(values, dueDate))} />
         <PriorityPicker value={values.priority} onChange={(priority) => setValues({ ...values, priority })} />
+        <RepeatPicker today={today} values={values} onChange={setValues} />
         <ProjectPicker projects={projects} value={values.projectId} onChange={(projectId) => setValues({ ...values, projectId })} />
         <button className="ph-button primary wide" disabled={saving || !values.title.trim()}>Add task</button>
       </form>
@@ -92,7 +125,6 @@ export function TaskSheet({ task, today, projects, steps, actions, onClose }) {
   });
   const [confirm, setConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
-  const repeats = repeatLabel({ ...task, repeat: values.repeat, due_date: values.dueDate, repeat_until: values.repeatUntil }, today);
 
   async function save(event) {
     event.preventDefault();
@@ -118,8 +150,8 @@ export function TaskSheet({ task, today, projects, steps, actions, onClose }) {
         </label>
         <WhenPicker today={today} value={values.dueDate} onChange={(dueDate) => setValues(withDate(values, dueDate))} />
         <PriorityPicker value={values.priority} onChange={(priority) => setValues({ ...values, priority })} />
+        <RepeatPicker today={today} values={values} onChange={setValues} />
         <ProjectPicker projects={projects} value={values.projectId} onChange={(projectId) => setValues({ ...values, projectId })} />
-        {repeats && <p className="ph-muted ph-small">{repeats}. Change how it repeats in Redflow on your PC.</p>}
         <button className="ph-button primary wide" disabled={saving || !values.title.trim()}>Save</button>
       </form>
       <div className="ph-field">
