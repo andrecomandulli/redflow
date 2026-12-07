@@ -53,7 +53,19 @@ class GoogleCalendarPlugin(private val activity: Activity) : Plugin(activity) {
   @ActivityCallback
   fun afterConsent(invoke: Invoke, result: ActivityResult) {
     if (result.resultCode != Activity.RESULT_OK) {
-      invoke.reject("The Google connection was cancelled.")
+      // Google also closes its screen this way when it refuses (an unregistered app, a blocked
+      // account), and then says why in the answer. Only a person backing out is "cancelled".
+      val reason = result.data?.let {
+        try {
+          Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(it)
+          null
+        } catch (problem: ApiException) {
+          if (problem.statusCode == CANCELED || problem.statusCode == SIGN_IN_CANCELLED) null else describe(problem)
+        } catch (problem: Exception) {
+          null
+        }
+      }
+      invoke.reject(reason ?: "The Google connection was cancelled.")
       return
     }
     try {
@@ -78,7 +90,13 @@ class GoogleCalendarPlugin(private val activity: Activity) : Plugin(activity) {
       // DEVELOPER_ERROR: the app isn't registered as an Android client in the Google Cloud project.
       10 -> "Google doesn't recognize this Redflow yet. Check the Android client in Google Cloud (see docs/google-calendar-setup.md)."
       7 -> "Could not reach Google. Check your internet connection."
-      else -> "Google couldn't connect the calendar (${code ?: problem.message})."
+      else -> "Google couldn't connect the calendar (${code ?: ""} ${problem.message ?: ""})."
     }
+  }
+
+  private companion object {
+    /** CommonStatusCodes.CANCELED and GoogleSignInStatusCodes.SIGN_IN_CANCELLED: the person backed out. */
+    const val CANCELED = 16
+    const val SIGN_IN_CANCELLED = 12501
   }
 }
